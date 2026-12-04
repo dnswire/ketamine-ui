@@ -1,0 +1,437 @@
+
+local Ketamine = loadstring(game:HttpGet(
+	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
+))()
+
+--============================================================================--
+--  1. Initialize Window
+--============================================================================--
+
+local Window = Ketamine:CreateWindow({
+	Title               = "Ketamine",
+	Width               = 780,
+	Height              = 540,
+	ToggleKey           = Enum.KeyCode.K, -- Press K to smoothly open/close
+	LiquidGlass         = false,          -- Toggleable live in Appearance tab
+	CursorGlow          = true,           -- Customizable spotlight following mouse
+	CursorGlowSize      = 220,
+	CursorGlowIntensity = 1.0,
+	CursorGlowSpeed     = 11,
+	ConfigFolder        = "KetamineConfigs",
+	SkipLoading         = false,          -- Set true to skip the molecule splash
+})
+
+--============================================================================--
+--  2. Left-Sidebar Navigation Tabs (Built-in Lucide icons or custom rbxassetid)
+--============================================================================--
+
+local GeneralTab    = Window:AddTab("General", "sliders")
+local VisualsTab    = Window:AddTab("Visuals", "eye")
+local MovementTab   = Window:AddTab("Movement", "zap")
+local AppearanceTab = Window:AddTab("Appearance", "palette")
+local ConfigsTab    = Window:AddTab("Configs", "folder")
+
+--============================================================================--
+--  3. General Tab — Core Controls & Configuration
+--============================================================================--
+
+local CoreControls = GeneralTab:AddSection("Core Controls", "left")
+
+local MasterToggle = CoreControls:AddCheckbox({
+	Flag        = "core.enabled",
+	Text        = "Enable Module",
+	Description = "Master runtime execution hook",
+	Default     = true,
+	Callback    = function(state)
+		print("[Ketamine] Enable Module:", state)
+	end,
+})
+
+local SilentToggle = CoreControls:AddCheckbox({
+	Flag        = "core.silent",
+	Text        = "Silent Execution",
+	Description = "Suppress toast notifications",
+	Default     = false,
+})
+
+local SmoothSlider = CoreControls:AddSlider({
+	Flag     = "core.smoothness",
+	Text     = "Smoothness",
+	Min      = 0.25,
+	Max      = 5.0,
+	Default  = 2.50,
+	Step     = 0.25,
+	Suffix   = "x",
+	Callback = function(value)
+		print("[Ketamine] Smoothness:", value)
+	end,
+})
+
+local FovSlider = CoreControls:AddSlider({
+	Flag     = "core.fov",
+	Text     = "Field of View",
+	Min      = 30,
+	Max      = 120,
+	Default  = 90,
+	Step     = 1,
+	Suffix   = "°",
+	Callback = function(value)
+		print("[Ketamine] FOV:", value)
+	end,
+})
+
+CoreControls:AddButton({
+	Text     = "Apply Configuration",
+	Variant  = "primary",
+	Callback = function()
+		if not SilentToggle:Get() then
+			Window:Notify({
+				Title   = "Configuration Applied",
+				Message = string.format("Smoothness %.2fx · FOV %d°", SmoothSlider:Get(), FovSlider:Get()),
+				Type    = "accent",
+			})
+		end
+	end,
+})
+
+CoreControls:AddButton({
+	Text     = "Reset Defaults",
+	Variant  = "secondary",
+	Callback = function()
+		MasterToggle:Set(true)
+		SilentToggle:Set(false)
+		SmoothSlider:Set(2.5)
+		FovSlider:Set(90)
+		Window:Notify({
+			Title   = "Defaults Restored",
+			Message = "Core parameters reset to defaults.",
+			Type    = "success",
+		})
+	end,
+})
+
+local ConfigSection = GeneralTab:AddSection("Configuration", "right")
+
+ConfigSection:AddTextbox({
+	Flag        = "core.profile",
+	Text        = "Profile Name",
+	Placeholder = "Enter profile...",
+	Default     = "monochrome_default",
+	Callback    = function(text)
+		print("[Ketamine] Profile:", text)
+	end,
+})
+
+ConfigSection:AddDropdown({
+	Flag     = "core.mode",
+	Text     = "Execution Mode",
+	Options  = { "Balanced", "Performance", "Silent" },
+	Default  = "Balanced",
+	Callback = function(selected)
+		print("[Ketamine] Mode:", selected)
+	end,
+})
+
+ConfigSection:AddDropdown({
+	Flag     = "core.targets",
+	Text     = "Target Filters",
+	Options  = { "Players", "NPCs", "Visible Only", "Team Check" },
+	Default  = { "Players", "Visible Only" },
+	Multi    = true,
+	Callback = function(list)
+		print("[Ketamine] Filters:", table.concat(list, ", "))
+	end,
+})
+
+ConfigSection:AddKeybind({
+	Flag     = "ui.toggle_key",
+	Text     = "Toggle Keybind",
+	Default  = Enum.KeyCode.K,
+	Callback = function(key)
+		Window:SetToggleKey(key)
+		Window:Notify({
+			Title   = "Keybind Updated",
+			Message = "Menu toggle bound to " .. key.Name,
+		})
+	end,
+})
+
+--============================================================================--
+--  4. Visuals Tab — Live 3D LocalPlayer Avatar ESP Preview + Custom ESP Hook
+--============================================================================--
+
+local EspOpts    = VisualsTab:AddSection("ESP Elements", "left")
+local EspPrevSec = VisualsTab:AddSection("Live ESP Preview", "right")
+
+local Preview = EspPrevSec:AddESPPreview({
+	Height = 316,
+})
+
+EspOpts:AddCheckbox({
+	Flag     = "esp.enabled",
+	Text     = "Enable ESP",
+	Default  = true,
+	Callback = function(v) Preview:Set("Enabled", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.box",
+	Text     = "Bounding Box",
+	Default  = true,
+	Callback = function(v) Preview:Set("Box", v) end,
+})
+EspOpts:AddDropdown({
+	Flag     = "esp.box_style",
+	Text     = "Box Style",
+	Options  = { "Corners", "Full" },
+	Default  = "Corners",
+	Callback = function(v) Preview:Set("BoxStyle", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.box_fill",
+	Text     = "Box Fill Tint",
+	Default  = true,
+	Callback = function(v) Preview:Set("BoxFill", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.chams",
+	Text     = "Chams Highlight",
+	Default  = false,
+	Callback = function(v) Preview:Set("Chams", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.skeleton",
+	Text     = "Skeleton Bones",
+	Default  = true,
+	Callback = function(v) Preview:Set("Skeleton", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.health",
+	Text     = "Health Bar",
+	Default  = true,
+	Callback = function(v) Preview:Set("HealthBar", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.armor",
+	Text     = "Armor Bar",
+	Default  = true,
+	Callback = function(v) Preview:Set("ArmorBar", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.name",
+	Text     = "Name Tag",
+	Default  = true,
+	Callback = function(v) Preview:Set("NameTag", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.weapon",
+	Text     = "Weapon & Distance",
+	Default  = true,
+	Callback = function(v) Preview:SetState({ Weapon = v, Distance = v }) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.tracer",
+	Text     = "Snapline Tracer",
+	Default  = true,
+	Callback = function(v) Preview:Set("Tracer", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.headdot",
+	Text     = "Head Reticle",
+	Default  = true,
+	Callback = function(v) Preview:Set("HeadDot", v) end,
+})
+EspOpts:AddCheckbox({
+	Flag     = "esp.flags",
+	Text     = "Status Flags",
+	Default  = true,
+	Callback = function(v) Preview:Set("Flags", v) end,
+})
+
+-- Example: Integrating ANY custom ESP type onto the 3D Preview via RegisterLayer
+local ShowCustomCross = EspOpts:AddCheckbox({
+	Flag        = "esp.custom_cross",
+	Text        = "Custom Head Crosshair",
+	Description = "Demo custom Preview:RegisterLayer hook",
+	Default     = false,
+	Callback    = function() Preview:Refresh() end,
+})
+
+Preview:RegisterLayer("CustomHeadCrosshair", function(layer, rig, state)
+	local hLine = layer:FindFirstChild("H") or Instance.new("Frame", layer)
+	hLine.Name = "H"
+	hLine.BorderSizePixel = 0
+	hLine.AnchorPoint = Vector2.new(0.5, 0.5)
+
+	local vLine = layer:FindFirstChild("V") or Instance.new("Frame", layer)
+	vLine.Name = "V"
+	vLine.BorderSizePixel = 0
+	vLine.AnchorPoint = Vector2.new(0.5, 0.5)
+
+	local vis = state.Enabled and ShowCustomCross:Get() and (rig.Head ~= nil)
+	hLine.Visible = vis
+	vLine.Visible = vis
+	if vis then
+		hLine.Position = UDim2.fromOffset(rig.Head.X, rig.Head.Y)
+		hLine.Size = UDim2.fromOffset(18, 1)
+		hLine.BackgroundColor3 = state.Color
+
+		vLine.Position = UDim2.fromOffset(rig.Head.X, rig.Head.Y)
+		vLine.Size = UDim2.fromOffset(1, 18)
+		vLine.BackgroundColor3 = state.Color
+	end
+end)
+
+--============================================================================--
+--  5. Movement Tab
+--============================================================================--
+
+local MoveSec = MovementTab:AddSection("Locomotion", "left")
+
+MoveSec:AddSlider({
+	Flag     = "move.speed",
+	Text     = "WalkSpeed",
+	Min      = 16,
+	Max      = 100,
+	Default  = 16,
+	Step     = 1,
+	Callback = function(v)
+		local hum = game:GetService("Players").LocalPlayer.Character
+			and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.WalkSpeed = v end
+	end,
+})
+
+MoveSec:AddSlider({
+	Flag     = "move.jump",
+	Text     = "JumpPower",
+	Min      = 50,
+	Max      = 150,
+	Default  = 50,
+	Step     = 5,
+	Callback = function(v)
+		local hum = game:GetService("Players").LocalPlayer.Character
+			and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.UseJumpPower = true
+			hum.JumpPower = v
+		end
+	end,
+})
+
+--============================================================================--
+--  6. Appearance Tab — Theme Palette, Customizable Cursor Glow & Liquid Glass
+--============================================================================--
+
+local PaletteSec = AppearanceTab:AddSection("Accent & Palette", "left")
+PaletteSec:AddColorWheel({
+	Flag     = "ui.accent",
+	Text     = "Primary Accent",
+	Default  = Window.Theme.Accent,
+	Expanded = true,
+	Callback = function(col) Window:SetAccent(col) end,
+})
+
+local GlowSec = AppearanceTab:AddSection("Cursor Glow", "left")
+GlowSec:AddCheckbox({
+	Flag        = "glow.enabled",
+	Text        = "Enable Cursor Glow",
+	Description = "Soft radial spotlight tracking mouse",
+	Default     = true,
+	Callback    = function(v) Window:SetCursorGlow(v) end,
+})
+GlowSec:AddCheckbox({
+	Flag        = "glow.sync_accent",
+	Text        = "Match UI Accent",
+	Description = "Use primary accent color for glow",
+	Default     = true,
+	Callback    = function(v) Window:SetCursorGlowSyncAccent(v) end,
+})
+GlowSec:AddColorWheel({
+	Flag     = "glow.color",
+	Text     = "Custom Glow Color",
+	Default  = Color3.fromRGB(94, 234, 212),
+	Expanded = false,
+	Callback = function(col) Window:SetCursorGlowColor(col) end,
+})
+GlowSec:AddSlider({
+	Flag     = "glow.size",
+	Text     = "Glow Radius",
+	Min      = 120,
+	Max      = 360,
+	Default  = 220,
+	Step     = 10,
+	Suffix   = "px",
+	Callback = function(v) Window:SetCursorGlowSize(v) end,
+})
+GlowSec:AddSlider({
+	Flag     = "glow.intensity",
+	Text     = "Glow Intensity",
+	Min      = 20,
+	Max      = 220,
+	Default  = 100,
+	Step     = 10,
+	Suffix   = "%",
+	Callback = function(v) Window:SetCursorGlowIntensity(v / 100) end,
+})
+GlowSec:AddSlider({
+	Flag     = "glow.speed",
+	Text     = "Follow Smoothness",
+	Min      = 4,
+	Max      = 24,
+	Default  = 11,
+	Step     = 1,
+	Callback = function(v) Window:SetCursorGlowSpeed(v) end,
+})
+
+local GlassSec = AppearanceTab:AddSection("Glass & Interface", "right")
+GlassSec:AddCheckbox({
+	Flag        = "ui.liquid_glass",
+	Text        = "Liquid Glass",
+	Description = "Frosted refraction & luminous rims",
+	Default     = false,
+	Callback    = function(state)
+		Window:SetLiquidGlass(state)
+		Window:Notify({
+			Title   = "Material Updated",
+			Message = state and "Liquid Glass mode enabled." or "Solid Monochrome Obsidian enabled.",
+		})
+	end,
+})
+GlassSec:AddCheckbox({
+	Flag        = "ui.smooth",
+	Text        = "Smooth Interpolation",
+	Description = "60fps lerp & fade transitions",
+	Default     = true,
+	Callback    = function(state) Window.SmoothMotion = state end,
+})
+GlassSec:AddSlider({
+	Flag     = "ui.scale",
+	Text     = "UI Scale",
+	Min      = 0.80,
+	Max      = 1.20,
+	Default  = 1.00,
+	Step     = 0.05,
+	Suffix   = "x",
+	Callback = function(s) Window:SetScale(s) end,
+})
+GlassSec:AddSlider({
+	Flag     = "ui.opacity",
+	Text     = "Backdrop Opacity",
+	Min      = 50,
+	Max      = 100,
+	Default  = 100,
+	Step     = 2,
+	Suffix   = "%",
+	Callback = function(p) Window:SetBackdropOpacity(p / 100) end,
+})
+GlassSec:AddButton({
+	Text     = "Unload Interface",
+	Variant  = "danger",
+	Callback = function() Window:Destroy() end,
+})
+
+--============================================================================--
+--  7. Configs Tab — Built-In Profile & JSON Manager
+--============================================================================--
+
+Window:BuildConfigTab(ConfigsTab)
