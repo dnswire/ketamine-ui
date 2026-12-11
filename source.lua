@@ -885,7 +885,9 @@ function Ketamine:CreateWindow(opts)
 			end
 			return false
 		end
-		local mp = UserInputService:GetMouseLocation()
+		-- GetMouseLocation() counts from the top of the screen (top bar included),
+		-- AbsolutePosition counts from below the top bar, so remove the inset.
+		local mp = UserInputService:GetMouseLocation() - GuiService:GetGuiInset()
 		local absP = main.AbsolutePosition
 		local absS = main.AbsoluteSize
 		local sc = math.max(win.Scale, 0.01)
@@ -2731,7 +2733,7 @@ function SectionMT:AddKeybind(opts)
 			task.defer(function()
 				if listening and win._activeKeyListener == obj and chip.Text == "..." then
 					-- the chip's own click re-arms before this runs; only cancel stray clicks
-					local mp = UserInputService:GetMouseLocation()
+					local mp = UserInputService:GetMouseLocation() - GuiService:GetGuiInset()
 					local p, s = chip.AbsolutePosition, chip.AbsoluteSize
 					if not (mp.X >= p.X and mp.X <= p.X + s.X and mp.Y >= p.Y and mp.Y <= p.Y + s.Y) then
 						obj:_cancelListen()
@@ -3066,7 +3068,6 @@ function SectionMT:AddColorWheel(opts)
 	end
 
 	local function updateSV(pos)
-		pos = Vector2.new(pos.X, pos.Y + GuiService:GetGuiInset().Y)
 		obj.S = math.clamp((pos.X - svCanvas.AbsolutePosition.X) / math.max(svCanvas.AbsoluteSize.X, 1), 0, 1)
 		obj.V = 1 - math.clamp((pos.Y - svCanvas.AbsolutePosition.Y) / math.max(svCanvas.AbsoluteSize.Y, 1), 0, 1)
 		syncVisuals(true)
