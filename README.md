@@ -1,16 +1,17 @@
 # Ketamine UI
 
-A lightweight, self-contained **Roblox Luau** UI framework featuring a monochrome obsidian aesthetic, optional **Liquid Glass** translucency, a procedural **IUPAC Ketamine (`C₁₃H₁₆ClNO`)** chemical structure logo, a live **3D `LocalPlayer` Avatar ESP Preview**, a customizable **Cursor Glow**, and a built-in **JSON/Disk Config Manager**.
+A lightweight, self-contained **Roblox Luau** UI framework featuring an obsidian aesthetic with a Clinical Mint accent, optional **Liquid Glass** translucency, a skeletal-formula **Ketamine (`C₁₃H₁₆ClNO`)** logo, animated **toast notifications**, a live **3D `LocalPlayer` Avatar ESP Preview**, a customizable **Cursor Glow**, and a built-in **JSON/Disk Config Manager**.
 
 ## Features
 
 * **Single-Loop Architecture** — All animations, transitions, cursor glow tracking, and 3D ESP projections run inside one unified `RunService.RenderStepped` loop with clean automatic teardown.
 * **Native High-DPI Rendering** — Zero `CanvasGroup` downscaling blur and zero `UIScale` open/close text reflow; uses Roblox's modern `BuilderSans` and `RobotoMono` typefaces with integer sizing.
-* **Monochrome Obsidian + Liquid Glass** — Neutral monochrome palette by default with live accent recoloring and a toggleable Liquid Glass mode (frosted translucent surfaces, `135°` specular sheen, and luminous rim gradients).
-* **High-Detail Molecular Branding** — Procedural 2D skeletal structure of `2-(2-chlorophenyl)-2-(methylamino)cyclohexan-1-one` with benzene aromatic resonance, chiral wedge bond, chiral center orbital ring, and startup splash screen.
+* **Obsidian + Liquid Glass** — Dark obsidian surfaces with a signature Clinical Mint accent (`#5EEAD4`), live accent recoloring (Monochrome Platinum and other presets included), and a toggleable Liquid Glass mode (frosted translucent surfaces, `135°` specular sheen, and luminous rim gradients).
+* **Skeletal-Formula Branding** — Monoline skeletal formula of `2-(2-chlorophenyl)-2-(methylamino)cyclohexan-1-one`, generated from regular-hexagon geometry: cyclohexanone C=O, NH–CH₃, and a 2-chlorophenyl ring drawn with an aromatic inner circle. The splash labels O / NH / Cl and draws the molecule in bond by bond; small marks use atom dots.
 * **Left-Side Navigation & Hidden Scrollbars** — Crisp Lucide vector icons, live top-bar widget search filter, smooth dragging, and invisible scrollbars with full wheel/touch scrolling.
 * **Live 3D Avatar ESP Preview** — Clones `Players.LocalPlayer`'s actual 3D character into a lit `ViewportFrame` (`WorldModel`) with 360° drag-to-orbit, real-time 3D-to-2D projected R15/R6 Skeleton, Corner/Full Box, Box Fill, 3D ForceField Chams, Health/Armor bars, Name/Weapon/Distance, Flags, Tracer, and an extensible `Preview:RegisterLayer(id, fn)` API.
-* **Customizable Cursor Glow** — 22-ring Gaussian-feathered spotlight centered with `GuiService:GetGuiInset()`, configurable color, accent-sync, radius, intensity, and follow smoothness.
+* **Customizable Cursor Glow** — 22-ring Gaussian-feathered spotlight that sits behind content, with configurable color, accent-sync, radius, intensity, and follow smoothness.
+* **Toast Notifications** — Type badges (`accent`, `success`, `warning`, `danger`), auto-height messages, slide-in with a soft overshoot, smooth stack reflow, hover-to-pause, click-to-dismiss, and a 4-toast cap.
 * **Built-In Config Manager** — Flag-based serialization supporting Save, Load, Overwrite, Delete (executor filesystem with automatic in-memory fallback), JSON Export/Import, and clipboard copy.
 
 ## Repository Structure
@@ -83,7 +84,7 @@ See [`example.lua`](./example.lua) for a full script covering all tabs, widgets,
 ### Window
 | Method | Description |
 | :--- | :--- |
-| `Ketamine:CreateWindow(opts)` | Creates the window (`Title`, `Width`, `Height`, `ToggleKey`, `LiquidGlass`, `CursorGlow`, `CursorGlowSize`, `CursorGlowIntensity`, `CursorGlowSpeed`, `ConfigFolder`, `SkipLoading`, `Theme`) |
+| `Ketamine:CreateWindow(opts)` | Creates the window (`Title`, `Width`, `Height`, `ToggleKey`, `LiquidGlass`, `CursorGlow`, `CursorGlowSize`, `CursorGlowIntensity`, `CursorGlowSpeed`, `CursorGlowColor`, `ConfigFolder`, `SkipLoading`, `Theme`) |
 | `Window:AddTab(name, icon)` | Adds a left-sidebar tab. Built-in icons: `sliders`, `eye`, `zap`, `palette`, `folder`, `search`, `terminal`, `chevron`, `check`, `minus`, `close`, or any custom `rbxassetid://...` |
 | `Window:Toggle(state?)` | Smoothly opens/closes the UI (bound to `K` by default, ignored while typing in textboxes) |
 | `Window:SetToggleKey(keyCode)` | Updates the open/close keybind and sidebar badge |
@@ -97,7 +98,8 @@ See [`example.lua`](./example.lua) for a full script covering all tabs, widgets,
 | `Window:SetCursorGlowSpeed(speed)` | Sets exponential follow stiffness (`2`–`30`) |
 | `Window:SetScale(scale)` | Scales the UI (`0.75`–`1.30`) |
 | `Window:SetBackdropOpacity(alpha)` | Adjusts shell/card opacity (`0.40`–`1.00`) |
-| `Window:Notify(opts)` | Displays a bottom-right toast (`Title`, `Message`, `Duration`, `Type = "accent" \| "success" \| "danger"`) |
+| `Window:Notify(opts)` | Shows a bottom-right toast (`Title`, `Message`, `Duration` = 4, `Type = "accent" \| "success" \| "warning" \| "danger"`, `Force`). Returns `{ Dismiss = function }`. Hover pauses the timer; click dismisses |
+| `Window.Silent = bool` | Suppresses all toasts while `true` (pass `Force = true` to `Notify` to override) |
 | `Window:BuildConfigTab(tab)` | Populates a tab with the full Save/Load/Delete/JSON Config Manager |
 | `Window:ExportConfig()` / `ImportConfig(json)` | Exports or imports all flagged widgets as JSON |
 | `Window:Destroy()` | Disconnects all hooks and removes the UI cleanly |
@@ -110,9 +112,9 @@ Create sections with `Tab:AddSection(title, "left" | "right")`. Every interactiv
 * `Section:AddButton(opts)` — `{ Text, Variant = "primary" | "secondary" | "danger", Callback }` (`:SetText(str)`, `:Fire()`)
 * `Section:AddTextbox(opts)` — `{ Text, Placeholder, Default, Numeric, Flag, Callback }`
 * `Section:AddDropdown(opts)` — `{ Text, Options, Default, Multi, Flag, Callback }` (`:SetOptions(tbl)`)
-* `Section:AddKeybind(opts)` — `{ Text, Default, Flag, Callback }`
+* `Section:AddKeybind(opts)` — `{ Text, Default, Flag, Callback }` (`Callback(keyCode)` fires when the bind changes; click the chip, press a key, `Esc` or click away to cancel)
 * `Section:AddColorWheel(opts)` / `Section:AddColorPicker(opts)` — `{ Text, Default, Expanded, Flag, Callback }` (`:GetHex()`)
-* `Section:AddESPPreview(opts)` — `{ Height, Color, ChamsColor, LockColor }`
+* `Section:AddESPPreview(opts)` — `{ Height, Color, ChamsColor, LockColor }` (`:Set(key, value)`, `:SetState(tbl)`, `:Refresh()`, `:RegisterLayer(id, fn)`, `:UnregisterLayer(id)`, `:ReloadAvatar()`)
 
 ### Integrating Custom ESP Layers into the 3D Preview
 
@@ -127,8 +129,19 @@ Preview:RegisterLayer("MyCustomESP", function(layerFrame, rig, state, avatarMode
 	-- rig.LeftHip, rig.LeftKnee, rig.LeftFoot,
 	-- rig.RightHip, rig.RightKnee, rig.RightFoot,
 	-- rig.Bounds = { X, Y, W, H }
+	-- Joints are nil until the avatar has loaded (or if the rig lacks that part),
+	-- so check before use. A layer that errors is warned about once and skipped.
+	if not rig.Head then return end
 end)
 ```
+
+## Changelog
+
+**v3.2.0**
+* Skeletal-formula logo, Clinical Mint default accent, top accent hairline, molecule watermark
+* Rebuilt toast notifications (type badges, motion, hover/dismiss, `warning` type, `Dismiss()` handle)
+* UI pass: higher-contrast text (nothing below 11px), compact sidebar header, solid primary buttons and toggles, aligned sliders, neutral window controls
+* Fixes: config filename pattern, cursor glow and color wheel inset offsets, real-time animation with Smooth Interpolation off, ESP preview at UI scale ≠ 1, slider float noise, keybind listening, multi-dropdown `Set`, `Window.Silent`
 
 ## License
 

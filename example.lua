@@ -1,3 +1,7 @@
+--[[
+    Ketamine UI Framework v3.2.0 — Full Feature Example
+    Loads the library from github.com/dnswire/ketamine-ui (main branch).
+--]]
 
 local Ketamine = loadstring(game:HttpGet(
 	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
@@ -17,6 +21,7 @@ local Window = Ketamine:CreateWindow({
 	CursorGlowSize      = 220,
 	CursorGlowIntensity = 1.0,
 	CursorGlowSpeed     = 11,
+	CursorGlowColor     = Color3.fromRGB(94, 234, 212), -- matches the Custom Glow Color wheel default
 	ConfigFolder        = "KetamineConfigs",
 	SkipLoading         = false,          -- Set true to skip the molecule splash
 })
@@ -52,6 +57,7 @@ local SilentToggle = CoreControls:AddCheckbox({
 	Text        = "Silent Execution",
 	Description = "Suppress toast notifications",
 	Default     = false,
+	Callback    = function(state) Window.Silent = state end, -- Notify() checks Window.Silent
 })
 
 local SmoothSlider = CoreControls:AddSlider({
@@ -84,13 +90,11 @@ CoreControls:AddButton({
 	Text     = "Apply Configuration",
 	Variant  = "primary",
 	Callback = function()
-		if not SilentToggle:Get() then
-			Window:Notify({
-				Title   = "Configuration Applied",
-				Message = string.format("Smoothness %.2fx · FOV %d°", SmoothSlider:Get(), FovSlider:Get()),
-				Type    = "accent",
-			})
-		end
+		Window:Notify({
+			Title   = "Configuration Applied",
+			Message = string.format("Smoothness %.2fx · FOV %d°", SmoothSlider:Get(), FovSlider:Get()),
+			Type    = "accent",
+		})
 	end,
 })
 
@@ -153,6 +157,45 @@ ConfigSection:AddKeybind({
 			Title   = "Keybind Updated",
 			Message = "Menu toggle bound to " .. key.Name,
 		})
+	end,
+})
+
+-- Notifications demo: every toast type, plus a pinned toast you dismiss from code
+local NotifySection = GeneralTab:AddSection("Notifications", "right")
+
+NotifySection:AddButton({
+	Text     = "Preview All Types",
+	Variant  = "secondary",
+	Callback = function()
+		local samples = {
+			{ Type = "accent",  Title = "Heads up",       Message = "Accent toasts are for neutral info." },
+			{ Type = "success", Title = "Config saved",   Message = "Profile written to KetamineConfigs." },
+			{ Type = "warning", Title = "Low FPS",        Message = "ESP preview pauses while the window is hidden." },
+			{ Type = "danger",  Title = "Import failed",  Message = "Invalid config JSON. Check the clipboard and try again." },
+		}
+		for i, toast in ipairs(samples) do
+			task.delay((i - 1) * 0.35, function() Window:Notify(toast) end)
+		end
+	end,
+})
+
+local PinnedToast
+NotifySection:AddCheckbox({
+	Text        = "Pinned Toast",
+	Description = "Stays until unchecked (uses the Dismiss handle)",
+	Default     = false,
+	Callback    = function(on)
+		if on then
+			PinnedToast = Window:Notify({
+				Title    = "Pinned",
+				Message  = "Uncheck the box or click this toast to close it.",
+				Duration = 3600,
+				Type     = "accent",
+			})
+		elseif PinnedToast then
+			PinnedToast.Dismiss()
+			PinnedToast = nil
+		end
 	end,
 })
 
@@ -286,8 +329,23 @@ end)
 --============================================================================--
 
 local MoveSec = MovementTab:AddSection("Locomotion", "left")
+local LocalPlayer = game:GetService("Players").LocalPlayer
 
-MoveSec:AddSlider({
+local function getHumanoid(char)
+	char = char or LocalPlayer.Character
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local SpeedSlider, JumpSlider
+
+local function applyMovement(hum)
+	if not hum then return end
+	hum.WalkSpeed = SpeedSlider:Get()
+	hum.UseJumpPower = true
+	hum.JumpPower = JumpSlider:Get()
+end
+
+SpeedSlider = MoveSec:AddSlider({
 	Flag     = "move.speed",
 	Text     = "WalkSpeed",
 	Min      = 16,
@@ -295,13 +353,12 @@ MoveSec:AddSlider({
 	Default  = 16,
 	Step     = 1,
 	Callback = function(v)
-		local hum = game:GetService("Players").LocalPlayer.Character
-			and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		local hum = getHumanoid()
 		if hum then hum.WalkSpeed = v end
 	end,
 })
 
-MoveSec:AddSlider({
+JumpSlider = MoveSec:AddSlider({
 	Flag     = "move.jump",
 	Text     = "JumpPower",
 	Min      = 50,
@@ -309,14 +366,18 @@ MoveSec:AddSlider({
 	Default  = 50,
 	Step     = 5,
 	Callback = function(v)
-		local hum = game:GetService("Players").LocalPlayer.Character
-			and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		local hum = getHumanoid()
 		if hum then
 			hum.UseJumpPower = true
 			hum.JumpPower = v
 		end
 	end,
 })
+
+-- Slider values are lost when the character respawns; re-apply them
+local RespawnConn = LocalPlayer.CharacterAdded:Connect(function(char)
+	applyMovement(char:WaitForChild("Humanoid", 10))
+end)
 
 --============================================================================--
 --  6. Appearance Tab — Theme Palette, Customizable Cursor Glow & Liquid Glass
@@ -393,7 +454,7 @@ GlassSec:AddCheckbox({
 		Window:SetLiquidGlass(state)
 		Window:Notify({
 			Title   = "Material Updated",
-			Message = state and "Liquid Glass mode enabled." or "Solid Monochrome Obsidian enabled.",
+			Message = state and "Liquid Glass mode enabled." or "Solid obsidian surfaces enabled.",
 		})
 	end,
 })
@@ -427,7 +488,15 @@ GlassSec:AddSlider({
 GlassSec:AddButton({
 	Text     = "Unload Interface",
 	Variant  = "danger",
-	Callback = function() Window:Destroy() end,
+	Callback = function()
+		RespawnConn:Disconnect()
+		local hum = getHumanoid()
+		if hum then
+			hum.WalkSpeed = 16
+			hum.JumpPower = 50
+		end
+		Window:Destroy()
+	end,
 })
 
 --============================================================================--

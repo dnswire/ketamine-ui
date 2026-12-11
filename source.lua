@@ -1,13 +1,13 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.0.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.2.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
---    • Monochrome Obsidian default palette with live accent customization
+--    • Obsidian palette with signature Clinical Mint accent (live customizable)
 --    • Toggleable Apple-style Liquid Glass mode (translucent frosted surfaces,
 --      diagonal refraction sheen, luminous top-edge rim highlights & blur)
---    • High-detail IUPAC Ketamine (C13H16ClNO) molecular logo with stereo
---      chiral wedge, heteroatom nodes, aromatic resonance & blueprint accents
+--    • Monoline skeletal-formula logo of ketamine (C13H16ClNO), drawn from
+--      real hexagon geometry, with a bond-by-bond draw-in on the splash
 --    • Spacious 780x540 layout with dedicated Left Sidebar navigation
 --    • Default open/close keybind: K (automatically ignored while typing)
 --    • Modular Interactive ESP Preview Studio (Box/Corners/Fill, Chams,
@@ -22,12 +22,13 @@ local Players          = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService       = game:GetService("RunService")
 local HttpService      = game:GetService("HttpService")
+local TextService      = game:GetService("TextService")
 local GuiService       = game:GetService("GuiService")
 local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.0.0",
+	Version = "3.2.0",
 	Author  = "Ketamine UI",
 }
 
@@ -50,9 +51,9 @@ Ketamine.DefaultTheme = {
 	BorderDefault = Color3.fromRGB(48, 48, 58),    -- #30303A
 	NavBorder     = Color3.fromRGB(54, 54, 66),    -- #363642
 
-	-- Default Monochrome Platinum Accent
-	Accent        = Color3.fromRGB(238, 238, 242), -- #EEEEF2
-	AccentDeep    = Color3.fromRGB(164, 164, 176), -- #A4A4B0
+	-- Signature Clinical Mint Accent
+	Accent        = Color3.fromRGB(94, 234, 212),  -- #5EEAD4
+	AccentDeep    = Color3.fromRGB(56, 178, 160),  -- #38B2A0
 	Success       = Color3.fromRGB(74, 222, 128),  -- #4ADE80
 	Warning       = Color3.fromRGB(251, 191, 36),  -- #FBBF24
 	Danger        = Color3.fromRGB(244, 63, 94),   -- #F43F5E
@@ -62,8 +63,8 @@ Ketamine.DefaultTheme = {
 
 	-- Crisp High-DPI Modern Typography (BuilderSans + RobotoMono)
 	TextPrimary   = Color3.fromRGB(244, 244, 247), -- #F4F4F7
-	TextSecondary = Color3.fromRGB(168, 168, 180), -- #A8A8B4
-	TextMuted     = Color3.fromRGB(110, 110, 124), -- #6E6E7C
+	TextSecondary = Color3.fromRGB(176, 176, 188), -- #B0B0BC
+	TextMuted     = Color3.fromRGB(134, 134, 148), -- #868694 (>= 4.5:1 on Card)
 
 	FontRegular   = Enum.Font.BuilderSans,
 	FontMedium    = Enum.Font.BuilderSansMedium,
@@ -75,8 +76,8 @@ Ketamine.DefaultTheme = {
 
 -- Preset palette (Monochrome Platinum is default #1)
 local ACCENT_PRESETS = {
-	Color3.fromRGB(238, 238, 242), -- Monochrome Platinum (Default)
-	Color3.fromRGB(94, 234, 212),  -- Clinical Mint
+	Color3.fromRGB(94, 234, 212),  -- Clinical Mint (Default)
+	Color3.fromRGB(238, 238, 242), -- Monochrome Platinum
 	Color3.fromRGB(96, 165, 250),  -- Ice Blue
 	Color3.fromRGB(167, 139, 250), -- Soft Violet
 	Color3.fromRGB(251, 113, 133), -- Rose
@@ -99,6 +100,18 @@ end
 local function easeOutQuint(t)
 	t = math.clamp(t, 0, 1)
 	return 1 - (1 - t) ^ 5
+end
+
+local function easeOutBack(t, overshoot)
+	t = math.clamp(t, 0, 1)
+	local c1 = overshoot or 1.2
+	local c3 = c1 + 1
+	return 1 + c3 * (t - 1) ^ 3 + c1 * (t - 1) ^ 2
+end
+
+local function easeInOutCubic(t)
+	t = math.clamp(t, 0, 1)
+	return t < 0.5 and 4 * t ^ 3 or 1 - (-2 * t + 2) ^ 3 / 2
 end
 
 local function easeInCubic(t)
@@ -229,7 +242,7 @@ local function createConfigFS(folderName)
 	local fs = { IsPersistent = hasFS, Folder = folderName }
 
 	local function pathFor(name)
-		local clean = tostring(name):gsub("[^%w%-%_]", "_")
+		local clean = tostring(name):gsub("[^%w%-_]", "_")
 		if clean == "" then clean = "default" end
 		return folderName .. "/" .. clean .. ".json", clean
 	end
@@ -315,21 +328,53 @@ local function drawSegment(parent, x1, y1, x2, y2, thickness, color, zIndex, tra
 end
 
 --============================================================================--
---  High-Detail IUPAC Ketamine (C13H16ClNO) Molecular Logo Renderer
---  Features:
---    • Exact 2-(2-chlorophenyl)-2-(methylamino)cyclohexan-1-one geometry
---    • Aromatic benzene resonance double bonds + inner subtle ring halo
---    • Tapering stereochemical chiral wedge bond (C2 -> HN)
---    • Crisp vertex joint nodes + highlighted chiral center ring at C2
---    • Heteroatom labels (Cl, HN, CH3, O) on detailed & header modes
+--  Ketamine Skeletal-Formula Logo
+--  2-(2-chlorophenyl)-2-(methylamino)cyclohexan-1-one, monoline style:
+--  uniform stroke, round caps, aromatic ring as an inner circle, C=O as a
+--  true double bond. "splash" detail labels O / NH / Cl; "header" detail
+--  marks them as solid atom dots (readable at 36px).
+--  Geometry is generated from regular hexagons with unit bond length.
 --============================================================================--
 
-local function buildKetamineLogo(parent, width, height, color, strokeWidth, detailLevel, zIndex)
-	-- detailLevel: "splash" (full labels + chiral halo + nodes) | "header" (crisp emblem + nodes + wedge + micro-atoms)
-	local sx, sy = width / 160, height / 120
-	local isSplash = (detailLevel == "splash")
-	local showLabels = isSplash or (width >= 52)
+local KETAMINE_MOLECULE = {
+	Aspect = 1.2899,
+	-- {x1, y1, x2, y2, kind} in 0..1 box space; kind: "ring" | "single" | "double"
+	Bonds = {
+		{ 0.7718, 0.3267, 0.9343, 0.4477, "ring" },
+		{ 0.9343, 0.4477, 0.9343, 0.6898, "ring" },
+		{ 0.9343, 0.6898, 0.7718, 0.8108, "ring" },
+		{ 0.7718, 0.8108, 0.6094, 0.6898, "ring" },
+		{ 0.6094, 0.6898, 0.6094, 0.4477, "ring" },
+		{ 0.6094, 0.4477, 0.7718, 0.3267, "ring" },
+		{ 0.4281, 0.5104, 0.3796, 0.7442, "ring" },
+		{ 0.3796, 0.7442, 0.1983, 0.8068, "ring" },
+		{ 0.1983, 0.8068, 0.0657, 0.6357, "ring" },
+		{ 0.0657, 0.6357, 0.1142, 0.4019, "ring" },
+		{ 0.1142, 0.4019, 0.2955, 0.3392, "ring" },
+		{ 0.2955, 0.3392, 0.4281, 0.5104, "ring" },
+		{ 0.6094, 0.4477, 0.4281, 0.5104, "single" },
+		{ 0.7718, 0.3267, 0.7718, 0.0847, "double" },
+		{ 0.6094, 0.4477, 0.5608, 0.214, "single" },
+		{ 0.5608, 0.214, 0.3796, 0.1513, "single" },
+		{ 0.3796, 0.7442, 0.5122, 0.9153, "single" },
+	},
+	Aromatic = { 0.2469, 0.573 }, -- phenyl centre; circle radius = 0.56 x bond length
+	Atoms = {
+		{ 0.7718, 0.0847, "O" },
+		{ 0.5608, 0.214, "NH" },
+		{ 0.5122, 0.9153, "Cl" },
+	},
+}
+
+local function buildKetamineLogo(parent, width, height, color, strokeWidth, detailLevel, zIndex, labelColor)
+	local M = KETAMINE_MOLECULE
+	local showLabels = (detailLevel == "splash")
 	local z = zIndex or 2
+
+	local dw = math.min(width, height * M.Aspect)
+	local dh = dw / M.Aspect
+	local ox, oy = (width - dw) * 0.5, (height - dh) * 0.5
+	local function pt(x, y) return ox + x * dw, oy + y * dh end
 
 	local container = create("Frame", {
 		Name = "KetamineMolecule",
@@ -338,176 +383,124 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 		ZIndex = z,
 	}, parent)
 
-	local solidParts = {}
-	local softParts  = {}
-	local ringStrokes = {}
-	local textLabels = {}
+	local b1 = M.Bonds[1]
+	local ax, ay = pt(b1[1], b1[2])
+	local bx, by = pt(b1[3], b1[4])
+	local bondLen = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+	local gap = showLabels and bondLen * 0.42 or 0
 
-	local function bond(x1, y1, x2, y2, thMult, soft)
-		local seg = drawSegment(
-			container,
-			x1 * sx, y1 * sy,
-			x2 * sx, y2 * sy,
-			strokeWidth * (thMult or 1),
-			color,
-			z + 1,
-			soft and 0.42 or 0
-		)
-		if soft then softParts[#softParts + 1] = seg else solidParts[#solidParts + 1] = seg end
-		return seg
+	local atomPts = {}
+	for i, at in ipairs(M.Atoms) do
+		local x, y = pt(at[1], at[2])
+		atomPts[i] = { x, y, at[3] }
 	end
-
-	local function nodeDot(x, y, diam, isRing)
-		local f = create("Frame", {
-			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(x * sx, y * sy),
-			Size = UDim2.fromOffset(diam * sx, diam * sx),
-			BackgroundColor3 = color,
-			BackgroundTransparency = isRing and 1 or 0,
-			ZIndex = z + 2,
-		}, container)
-		addPill(f)
-		if isRing then
-			local st = addStroke(f, color, math.max(1, strokeWidth * 0.7), 0.35)
-			ringStrokes[#ringStrokes + 1] = st
-		else
-			solidParts[#solidParts + 1] = f
+	local function nearAtom(x, y)
+		for _, at in ipairs(atomPts) do
+			if math.abs(at[1] - x) < 0.5 and math.abs(at[2] - y) < 0.5 then return true end
 		end
-		return f
+		return false
+	end
+	local function trimEnd(x1, y1, x2, y2)
+		local L = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+		local t = (L - gap) / L
+		return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
 	end
 
-	-- Optional subtle benzene aromatic resonance ring inside left phenyl hexagon
-	local aroRing = create("Frame", {
+	local strokes, dots, labels = {}, {}, {} -- strokes are in draw order (used by SetReveal)
+	local function line(x1, y1, x2, y2)
+		strokes[#strokes + 1] = drawSegment(container, x1, y1, x2, y2, strokeWidth, color, z + 1, 0)
+	end
+
+	for _, b in ipairs(M.Bonds) do
+		local x1, y1 = pt(b[1], b[2])
+		local x2, y2 = pt(b[3], b[4])
+		if showLabels and nearAtom(x2, y2) then x2, y2 = trimEnd(x1, y1, x2, y2) end
+		if showLabels and nearAtom(x1, y1) then x1, y1 = trimEnd(x2, y2, x1, y1) end
+		if b[5] == "double" then
+			local L = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+			local off = bondLen * 0.11
+			local px, py = -(y2 - y1) / L * off, (x2 - x1) / L * off
+			line(x1 + px, y1 + py, x2 + px, y2 + py)
+			line(x1 - px, y1 - py, x2 - px, y2 - py)
+		else
+			line(x1, y1, x2, y2)
+		end
+	end
+
+	-- Aromatic ring
+	local cx, cy = pt(M.Aromatic[1], M.Aromatic[2])
+	local r = bondLen * 0.56
+	local ring = create("Frame", {
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(44 * sx, 76 * sy),
-		Size = UDim2.fromOffset(22 * sx, 22 * sx),
-		ZIndex = z,
+		Position = UDim2.fromOffset(cx, cy),
+		Size = UDim2.fromOffset(r * 2, r * 2),
+		ZIndex = z + 1,
 	}, container)
-	addPill(aroRing)
-	ringStrokes[#ringStrokes + 1] = addStroke(aroRing, color, math.max(1, strokeWidth * 0.55), 0.68)
+	addPill(ring)
+	strokes[#strokes + 1] = addStroke(ring, color, strokeWidth, 0)
 
-	-- 1. Left 2-Chlorophenyl Hexagon (center = 44, 76; radius = 26)
-	-- Pointy-top vertices:
-	-- P0=(44,50), P1=(66.5,63), P2=(66.5,89), P3=(44,102), P4=(21.5,89), P5=(21.5,63)
-	bond(44.0, 50.0, 66.5, 63.0)
-	bond(66.5, 63.0, 66.5, 89.0)
-	bond(66.5, 89.0, 44.0, 102.0)
-	bond(44.0, 102.0, 21.5, 89.0)
-	bond(21.5, 89.0, 21.5, 63.0)
-	bond(21.5, 63.0, 44.0, 50.0)
-
-	-- Crisp Kekulé aromatic double bonds (inset cleanly)
-	bond(44.0, 56.2, 61.1, 66.1, 0.78, true)
-	bond(61.1, 85.9, 44.0, 95.8, 0.78, true)
-	bond(26.9, 85.9, 26.9, 66.1, 0.78, true)
-
-	-- 2. Ortho-Chlorine bond (P0 -> Cl)
-	bond(44.0, 50.0, 44.0, showLabels and 31.0 or 26.0)
-
-	-- 3. Bridge bond (P1 -> Chiral Carbon C2 at 89, 50)
-	bond(66.5, 63.0, 89.0, 50.0)
-
-	-- 4. Right Cyclohexan-1-one Hexagon (center = 111.5, 63; radius = 26)
-	-- C1=(111.5,37), C6=(134,50), C5=(134,76), C4=(111.5,89), C3=(89,76), C2=(89,50)
-	bond(111.5, 37.0, 134.0, 50.0)
-	bond(134.0, 50.0, 134.0, 76.0)
-	bond(134.0, 76.0, 111.5, 89.0)
-	bond(111.5, 89.0, 89.0, 76.0)
-	bond(89.0, 76.0, 89.0, 50.0)
-	bond(89.0, 50.0, 111.5, 37.0)
-
-	-- 5. Carbonyl double bond (=O at C1)
-	bond(109.0, 37.0, 109.0, showLabels and 20.5 or 16.0, 0.88)
-	bond(114.0, 37.0, 114.0, showLabels and 20.5 or 16.0, 0.88)
-
-	-- 6. Stereochemical Chiral Wedge Bond from C2 (89,50) -> HN (78,32)
-	-- Rendered as 4 tapering segments for crisp authentic wedge geometry!
-	local wx0, wy0 = 89.0, 50.0
-	local wx1, wy1 = showLabels and 80.5 or 76.5, showLabels and 36.0 or 30.0
-	local steps = 4
-	for i = 1, steps do
-		local t0 = (i - 1) / steps
-		local t1 = i / steps
-		local ax, ay = lerp(wx0, wx1, t0), lerp(wy0, wy1, t0)
-		local bx, by = lerp(wx0, wx1, t1), lerp(wy0, wy1, t1)
-		bond(ax, ay, bx, by, lerp(0.75, 2.05, t1))
-	end
-
-	-- Methyl stick from HN -> CH3
-	if showLabels then
-		bond(83.5, 22.0, 96.5, 14.5, 0.92)
-	else
-		bond(76.5, 30.0, 95.0, 16.0, 0.95)
-	end
-
-	-- 7. Structural Vertex Nodes & Chiral Center C2 Highlight Ring
-	nodeDot(89.0, 50.0, 5.2, false) -- Chiral center solid core
-	nodeDot(89.0, 50.0, 11.0, true) -- Chiral center orbital ring
-	nodeDot(44.0, 50.0, 3.6, false)
-	nodeDot(66.5, 63.0, 3.6, false)
-	nodeDot(111.5, 37.0, 3.6, false)
-	if isSplash then
-		nodeDot(21.5, 63.0, 3.0, false)
-		nodeDot(21.5, 89.0, 3.0, false)
-		nodeDot(44.0, 102.0, 3.0, false)
-		nodeDot(66.5, 89.0, 3.0, false)
-		nodeDot(134.0, 50.0, 3.0, false)
-		nodeDot(134.0, 76.0, 3.0, false)
-		nodeDot(111.5, 89.0, 3.0, false)
-		nodeDot(89.0, 76.0, 3.0, false)
-	end
-
-	-- 8. Crisp Heteroatom Labels
-	if showLabels then
-		local tSize = isSplash and 13 or math.clamp(math.floor(height * 0.21), 8, 11)
-		local atoms = isSplash and {
-			{ x = 44.0,  y = 21.5, txt = "Cl" },
-			{ x = 74.5,  y = 26.0, txt = "HN" },
-			{ x = 104.5, y = 11.5, txt = "Me" },
-			{ x = 111.5, y = 11.5, txt = "O"  },
-		} or {
-			{ x = 44.0,  y = 19.5, txt = "Cl" },
-			{ x = 74.5,  y = 25.0, txt = "N"  },
-			{ x = 111.5, y = 11.0, txt = "O"  },
-		}
-		-- Avoid overlap between Me and O on splash by nudging Me slightly left-up
-		if isSplash then
-			atoms[3].x = 97.0
-			atoms[3].y = 8.0
-			atoms[3].txt = "CH₃"
-			atoms[4].x = 115.5
-			atoms[4].y = 11.5
-		end
-		for _, a in ipairs(atoms) do
-			textLabels[#textLabels + 1] = create("TextLabel", {
+	-- Heteroatoms: labels on large marks, solid dots on small ones
+	for _, at in ipairs(atomPts) do
+		if showLabels then
+			labels[#labels + 1] = create("TextLabel", {
 				BackgroundTransparency = 1,
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(a.x * sx, a.y * sy),
-				Size = UDim2.fromOffset(30, 16),
-				Text = a.txt,
-				TextColor3 = color,
+				Position = UDim2.fromOffset(at[1], at[2]),
+				Size = UDim2.fromOffset(bondLen * 1.4, bondLen * 0.8),
+				Text = at[3],
+				TextColor3 = labelColor or color,
 				Font = Enum.Font.RobotoMono,
-				TextSize = tSize,
-				ZIndex = z + 3,
+				TextSize = math.max(9, math.floor(bondLen * 0.62 + 0.5)),
+				ZIndex = z + 2,
 			}, container)
+		else
+			local d = math.max(strokeWidth * 2.2, bondLen * 0.16)
+			local dot = create("Frame", {
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(at[1], at[2]),
+				Size = UDim2.fromOffset(d, d),
+				BackgroundColor3 = color,
+				ZIndex = z + 2,
+			}, container)
+			addPill(dot)
+			dots[#dots + 1] = dot
 		end
+	end
+
+	local baseTr, reveal = 0, 1
+	local function apply()
+		local n = #strokes
+		for i, st in ipairs(strokes) do
+			local k = math.clamp(reveal * n - (i - 1), 0, 1) -- bonds appear one after another
+			local tr = 1 - (1 - baseTr) * k
+			if st:IsA("UIStroke") then st.Transparency = tr else st.BackgroundTransparency = tr end
+		end
+		local tail = math.clamp((reveal - 0.85) / 0.15, 0, 1) -- atoms land last
+		local trTail = 1 - (1 - baseTr) * tail
+		for _, d in ipairs(dots) do d.BackgroundTransparency = trTail end
+		for _, l in ipairs(labels) do l.TextTransparency = trTail end
 	end
 
 	return {
 		Container = container,
 		SetColor = function(_, c)
-			for _, p in ipairs(solidParts) do p.BackgroundColor3 = c end
-			for _, p in ipairs(softParts) do p.BackgroundColor3 = c end
-			for _, st in ipairs(ringStrokes) do st.Color = c end
-			for _, l in ipairs(textLabels) do l.TextColor3 = c end
+			for _, st in ipairs(strokes) do
+				if st:IsA("UIStroke") then st.Color = c else st.BackgroundColor3 = c end
+			end
+			for _, d in ipairs(dots) do d.BackgroundColor3 = c end
+			if not labelColor then
+				for _, l in ipairs(labels) do l.TextColor3 = c end
+			end
 		end,
 		SetTransparency = function(_, tr)
-			for _, p in ipairs(solidParts) do p.BackgroundTransparency = tr end
-			for _, p in ipairs(softParts) do p.BackgroundTransparency = lerp(0.42, 1, tr) end
-			for _, st in ipairs(ringStrokes) do st.Transparency = lerp(0.45, 1, tr) end
-			for _, l in ipairs(textLabels) do l.TextTransparency = tr end
+			baseTr = math.clamp(tr, 0, 1)
+			apply()
+		end,
+		SetReveal = function(_, p)
+			reveal = math.clamp(p, 0, 1)
+			apply()
 		end,
 	}
 end
@@ -723,8 +716,7 @@ function Ketamine:CreateWindow(opts)
 					local kc = resolveKeyCode(raw.name)
 					if kc then entry.widget:Set(kc); applied += 1 end
 				else
-					pcall(function() entry.widget:Set(raw) end)
-					applied += 1
+					if pcall(function() entry.widget:Set(raw) end) then applied += 1 end
 				end
 			end
 		end
@@ -786,6 +778,23 @@ function Ketamine:CreateWindow(opts)
 	}, ambientWash)
 	win:_onAccent(function(c) ambientWash.BackgroundColor3 = c end)
 
+	-- Signature accent hairline along the top edge (fades out toward the rounded corners)
+	local hairline = create("Frame", {
+		Name = "AccentHairline",
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = T.Accent,
+		ZIndex = 20,
+	}, main)
+	create("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.00, 1),
+			NumberSequenceKeypoint.new(0.50, 0.1),
+			NumberSequenceKeypoint.new(1.00, 1),
+		}),
+	}, hairline)
+	win:_onAccent(function(c) hairline.BackgroundColor3 = c end)
+
 	--========================================================================--
 	--  Customizable Smooth Mouse-Tracking Ambient Cursor Glow
 	--  22 ultra-fine feathered rings -> continuous Gaussian spotlight
@@ -806,7 +815,7 @@ function Ketamine:CreateWindow(opts)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(win.CursorGlow.Size, win.CursorGlow.Size),
-		ZIndex = 11,
+		ZIndex = 1, -- behind content so it never washes text
 	}, main)
 
 	local glowRings = {}
@@ -820,7 +829,7 @@ function Ketamine:CreateWindow(opts)
 			Size = UDim2.fromOffset(math.floor(lerp(win.CursorGlow.Size, 16, t) + 0.5), math.floor(lerp(win.CursorGlow.Size, 16, t) + 0.5)),
 			BackgroundColor3 = win.CursorGlow.Color,
 			BackgroundTransparency = 1,
-			ZIndex = 11,
+			ZIndex = 1,
 		}, cursorGlow)
 		addPill(r)
 		glowRings[i] = { frame = r, t = t, baseAlpha = lerp(0.0055, 0.0115, t * t) }
@@ -877,12 +886,11 @@ function Ketamine:CreateWindow(opts)
 			return false
 		end
 		local mp = UserInputService:GetMouseLocation()
-		local inset = GuiService:GetGuiInset()
 		local absP = main.AbsolutePosition
 		local absS = main.AbsoluteSize
 		local sc = math.max(win.Scale, 0.01)
-		local lx = ((mp.X - inset.X) - absP.X) / sc
-		local ly = ((mp.Y - inset.Y) - absP.Y) / sc
+		local lx = (mp.X - absP.X) / sc
+		local ly = (mp.Y - absP.Y) / sc
 		local wLocal = absS.X / sc
 		local hLocal = absS.Y / sc
 		local inside = (lx >= -32 and lx <= wLocal + 32 and ly >= -32 and ly <= hLocal + 32)
@@ -905,7 +913,7 @@ function Ketamine:CreateWindow(opts)
 		if cursorGlow.Visible then
 			local mult = win.CursorGlow.Intensity * glowVis
 			for _, gr in ipairs(glowRings) do
-				gr.frame.BackgroundTransparency = math.clamp(1 - (gr.baseAlpha * mult), 0.72, 1)
+				gr.frame.BackgroundTransparency = math.clamp(1 - (gr.baseAlpha * mult), 0.82, 1)
 			end
 		end
 		return false
@@ -955,93 +963,77 @@ function Ketamine:CreateWindow(opts)
 		ZIndex = 4,
 	}, sidebar)
 
-	-- High-Detail Brand Header Card
+	-- Compact brand header: 40px molecule mark + wordmark + version line
 	local brandArea = create("Frame", {
 		Name = "BrandHeader",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 106),
+		Size = UDim2.new(1, 0, 0, 76),
 		ZIndex = 4,
 	}, sidebar)
 
+	-- Accent-tinted logo tile with the skeletal formula
 	local emblemCard = create("Frame", {
-		Name = "MolecularEmblem",
-		Position = UDim2.fromOffset(12, 12),
-		Size = UDim2.new(1, -24, 0, 84),
-		BackgroundColor3 = T.Card,
-		ClipsDescendants = true,
+		Name = "LogoTile",
+		Position = UDim2.fromOffset(16, 16),
+		Size = UDim2.fromOffset(44, 44),
+		BackgroundColor3 = T.Accent,
+		BackgroundTransparency = 0.92,
 		ZIndex = 4,
 	}, brandArea)
-	addCorner(emblemCard, 10)
-	local emblemStroke = addStroke(emblemCard, T.BorderDefault, 1)
+	addCorner(emblemCard, 11)
+	local emblemStroke = addStroke(emblemCard, T.Accent, 1, 0.68)
 
-	win:_registerGlassSurface(emblemCard, {
-		radius = 10,
-		stroke = emblemStroke,
-		solidTr = 0,
-		glassTr = 0.42,
-		sheenTr = 0.86,
-		sheenZ = 4,
-		solidBorder = T.BorderDefault,
-	})
+	local headerMol = buildKetamineLogo(emblemCard, 38, 30, T.Accent, 1.15, "header", 6)
+	headerMol.Container.AnchorPoint = Vector2.new(0.5, 0.5)
+	headerMol.Container.Position = UDim2.fromScale(0.5, 0.5)
+	win:_onAccent(function(c)
+		emblemCard.BackgroundColor3 = c
+		emblemStroke.Color = c
+		headerMol:SetColor(c)
+	end)
 
-	-- Large, crisp, detailed Ketamine molecule inside left half of brand emblem (76x58)
-	local headerMol = buildKetamineLogo(emblemCard, 76, 58, T.Accent, 1.55, "header", 6)
-	headerMol.Container.AnchorPoint = Vector2.new(0, 0.5)
-	headerMol.Container.Position = UDim2.new(0, 8, 0.5, 1)
-	win:_onAccent(function(c) headerMol:SetColor(c) end)
-
-	-- Brand Wordmark + Chemical Formula right beside the molecule
 	create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(88, 19),
-		Size = UDim2.new(1, -94, 0, 18),
+		Position = UDim2.fromOffset(72, 19),
+		Size = UDim2.new(1, -88, 0, 18),
 		Text = win.Title,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontSemiBold,
 		TextSize = 15,
 		TextColor3 = T.TextPrimary,
 		ZIndex = 6,
-	}, emblemCard)
+	}, brandArea)
 
 	create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(88, 38),
-		Size = UDim2.new(1, -94, 0, 14),
+		Position = UDim2.fromOffset(72, 39),
+		Size = UDim2.new(1, -88, 0, 14),
 		Text = "C₁₃H₁₆ClNO",
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontMono,
-		TextSize = 10,
-		TextColor3 = T.TextSecondary,
-		ZIndex = 6,
-	}, emblemCard)
-
-	local verPill = create("Frame", {
-		Position = UDim2.fromOffset(88, 55),
-		Size = UDim2.fromOffset(48, 16),
-		BackgroundColor3 = T.Elevated,
-		ZIndex = 6,
-	}, emblemCard)
-	addCorner(verPill, 4)
-	addStroke(verPill, T.BorderDefault, 1)
-	create("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Text = "v" .. Ketamine.Version,
-		Font = T.FontMono,
-		TextSize = 9,
+		TextSize = 11,
 		TextColor3 = T.TextMuted,
-		ZIndex = 7,
-	}, verPill)
+		ZIndex = 6,
+	}, brandArea)
 
-	-- "NAVIGATION" category label (no redundant extra line below emblem card)
+	create("Frame", {
+		Position = UDim2.fromOffset(16, 76),
+		Size = UDim2.new(1, -32, 0, 1),
+		BackgroundColor3 = T.BorderSubtle,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	}, sidebar)
+
 	create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 110),
+		Position = UDim2.fromOffset(16, 90),
 		Size = UDim2.fromOffset(150, 14),
-		Text = "N A V I G A T I O N",
+		Text = "Navigation",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontSemiBold,
-		TextSize = 9,
+		TextSize = 11,
 		TextColor3 = T.TextMuted,
 		ZIndex = 4,
 	}, sidebar)
@@ -1051,8 +1043,8 @@ function Ketamine:CreateWindow(opts)
 		Name = "NavList",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(10, 128),
-		Size = UDim2.new(1, -20, 1, -186),
+		Position = UDim2.fromOffset(10, 108),
+		Size = UDim2.new(1, -20, 1, -168),
 		ScrollBarThickness = 0,
 		ScrollBarImageTransparency = 1,
 		CanvasSize = UDim2.fromOffset(0, 0),
@@ -1061,63 +1053,43 @@ function Ketamine:CreateWindow(opts)
 	}, sidebar)
 	addPadding(navList, 2, 2, 2, 2)
 	create("UIListLayout", {
-		Padding = UDim.new(0, 5),
+		Padding = UDim.new(0, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, navList)
 	win._navList = navList
 
-	-- Sidebar Footer Status & Keybind Card
+	-- Sidebar footer: honest toggle-key hint (no fake connection status)
 	local footCard = create("Frame", {
-		Name = "StatusFooter",
-		Position = UDim2.new(0, 12, 1, -48),
-		Size = UDim2.new(1, -24, 0, 36),
-		BackgroundColor3 = T.Card,
+		Name = "ToggleHint",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 1, -46),
+		Size = UDim2.new(1, -32, 0, 28),
 		ZIndex = 4,
 	}, sidebar)
-	addCorner(footCard, 8)
-	local footStroke = addStroke(footCard, T.BorderSubtle, 1)
-	win:_registerGlassSurface(footCard, {
-		radius = 8,
-		stroke = footStroke,
-		solidTr = 0,
-		glassTr = 0.45,
-		sheenTr = 0.90,
-		sheenZ = 4,
-		solidBorder = T.BorderSubtle,
-	})
-
-	local statusDot = create("Frame", {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 11, 0.5, 0),
-		Size = UDim2.fromOffset(7, 7),
-		BackgroundColor3 = T.Success,
-		ZIndex = 5,
-	}, footCard)
-	addPill(statusDot)
 
 	create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(24, 0),
-		Size = UDim2.new(0.55, 0, 1, 0),
-		Text = "Connected",
+		Size = UDim2.new(1, -40, 1, 0),
+		Text = "Toggle menu",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontMedium,
-		TextSize = 11,
-		TextColor3 = T.TextSecondary,
+		TextSize = 12,
+		TextColor3 = T.TextMuted,
 		ZIndex = 5,
 	}, footCard)
 
 	local footKeyPill = create("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -8, 0.5, 0),
-		Size = UDim2.fromOffset(0, 20),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(0, 24),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = T.Elevated,
 		ZIndex = 5,
 	}, footCard)
-	addCorner(footKeyPill, 4)
-	addPadding(footKeyPill, 0, 7, 0, 7)
+	addCorner(footKeyPill, 6)
+	addPadding(footKeyPill, 0, 8, 0, 8)
 	addStroke(footKeyPill, T.BorderDefault, 1)
+	create("UISizeConstraint", { MinSize = Vector2.new(24, 24) }, footKeyPill)
 
 	local footKeyLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
@@ -1125,7 +1097,7 @@ function Ketamine:CreateWindow(opts)
 		AutomaticSize = Enum.AutomaticSize.X,
 		Text = formatKeyName(win.ToggleKey),
 		Font = T.FontMono,
-		TextSize = 10,
+		TextSize = 12,
 		TextColor3 = T.TextPrimary,
 		ZIndex = 6,
 	}, footKeyPill)
@@ -1139,7 +1111,7 @@ function Ketamine:CreateWindow(opts)
 		Name = "TopBar",
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(sideW, 0),
-		Size = UDim2.new(1, -sideW, 0, 54),
+		Size = UDim2.new(1, -sideW, 0, 56),
 		ZIndex = 4,
 	}, main)
 
@@ -1153,51 +1125,39 @@ function Ketamine:CreateWindow(opts)
 
 	local pageTitle = create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 10),
-		Size = UDim2.fromOffset(220, 18),
+		Position = UDim2.fromOffset(20, 0),
+		Size = UDim2.new(1, -340, 1, 0),
 		Text = "General",
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontSemiBold,
-		TextSize = 15,
+		TextSize = 16,
 		TextColor3 = T.TextPrimary,
 		ZIndex = 5,
 	}, topBar)
 	win._pageTitle = pageTitle
 
-	local pageCrumb = create("TextLabel", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 29),
-		Size = UDim2.fromOffset(220, 14),
-		Text = "Navigation / General",
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = T.FontMono,
-		TextSize = 10,
-		TextColor3 = T.TextMuted,
-		ZIndex = 5,
-	}, topBar)
-	win._pageCrumb = pageCrumb
-
 	-- Live Search Bar
 	local searchFrame = create("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -78, 0.5, 0),
-		Size = UDim2.fromOffset(196, 30),
+		Position = UDim2.new(1, -96, 0.5, 0),
+		Size = UDim2.fromOffset(200, 32),
 		BackgroundColor3 = T.Input,
 		ZIndex = 5,
 	}, topBar)
-	addCorner(searchFrame, 7)
-	local searchStroke = addStroke(searchFrame, T.BorderSubtle, 1)
+	addCorner(searchFrame, 8)
+	local searchStroke = addStroke(searchFrame, T.BorderDefault, 1)
 
-	local searchIcon = buildIcon(searchFrame, "search", 13, T.TextMuted, 6)
+	local searchIcon = buildIcon(searchFrame, "search", 14, T.TextMuted, 6)
 	searchIcon.Frame.AnchorPoint = Vector2.new(0, 0.5)
-	searchIcon.Frame.Position = UDim2.new(0, 10, 0.5, 0)
+	searchIcon.Frame.Position = UDim2.new(0, 11, 0.5, 0)
 
 	local searchInput = create("TextBox", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(29, 0),
-		Size = UDim2.new(1, -36, 1, 0),
+		Position = UDim2.fromOffset(33, 0),
+		Size = UDim2.new(1, -40, 1, 0),
 		Text = "",
-		PlaceholderText = "Search options...",
+		PlaceholderText = "Search settings",
 		PlaceholderColor3 = T.TextMuted,
 		TextColor3 = T.TextPrimary,
 		Font = T.FontRegular,
@@ -1216,7 +1176,7 @@ function Ketamine:CreateWindow(opts)
 	end)
 	win._animators[#win._animators + 1] = function(dt)
 		searchFocusT = lerp(searchFocusT, searchFocus and 1 or 0, dt * T.AnimSpeed)
-		searchStroke.Color = T.BorderSubtle:Lerp(T.Accent, searchFocusT * 0.7)
+		searchStroke.Color = T.BorderDefault:Lerp(T.Accent, searchFocusT * 0.7)
 		searchIcon:SetColor(T.TextMuted:Lerp(T.Accent, searchFocusT))
 	end
 
@@ -1225,36 +1185,40 @@ function Ketamine:CreateWindow(opts)
 		AutoButtonColor = false,
 		Text = "",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -46, 0.5, 0),
-		Size = UDim2.fromOffset(24, 24),
-		BackgroundColor3 = T.Card,
+		Position = UDim2.new(1, -56, 0.5, 0),
+		Size = UDim2.fromOffset(28, 28),
+		BackgroundColor3 = T.Elevated,
 		ZIndex = 5,
 	}, topBar)
-	addCorner(minBtn, 6)
+	addCorner(minBtn, 7)
 	addStroke(minBtn, T.BorderDefault, 1)
-	local minIcon = buildIcon(minBtn, "minus", 10, T.TextSecondary, 6)
+	local minIcon = buildIcon(minBtn, "minus", 12, T.TextSecondary, 6)
 	minIcon.Frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	minIcon.Frame.Position = UDim2.fromScale(0.5, 0.5)
 	minBtn.MouseEnter:Connect(function() minBtn.BackgroundColor3 = T.Hover; minIcon:SetColor(T.TextPrimary) end)
-	minBtn.MouseLeave:Connect(function() minBtn.BackgroundColor3 = T.Card; minIcon:SetColor(T.TextSecondary) end)
+	minBtn.MouseLeave:Connect(function() minBtn.BackgroundColor3 = T.Elevated; minIcon:SetColor(T.TextSecondary) end)
 	minBtn.MouseButton1Click:Connect(function() win:Toggle(false) end)
 
 	local closeBtn = create("TextButton", {
 		AutoButtonColor = false,
 		Text = "",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -16, 0.5, 0),
-		Size = UDim2.fromOffset(24, 24),
-		BackgroundColor3 = T.DangerBg,
+		Position = UDim2.new(1, -20, 0.5, 0),
+		Size = UDim2.fromOffset(28, 28),
+		BackgroundColor3 = T.Elevated,
 		ZIndex = 5,
 	}, topBar)
-	addCorner(closeBtn, 6)
-	addStroke(closeBtn, T.DangerBorder, 1)
-	local closeIcon = buildIcon(closeBtn, "close", 10, T.DangerText, 6)
+	addCorner(closeBtn, 7)
+	local closeStroke = addStroke(closeBtn, T.BorderDefault, 1)
+	local closeIcon = buildIcon(closeBtn, "close", 12, T.TextSecondary, 6)
 	closeIcon.Frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	closeIcon.Frame.Position = UDim2.fromScale(0.5, 0.5)
-	closeBtn.MouseEnter:Connect(function() closeBtn.BackgroundColor3 = T.Danger; closeIcon:SetColor(T.TextPrimary) end)
-	closeBtn.MouseLeave:Connect(function() closeBtn.BackgroundColor3 = T.DangerBg; closeIcon:SetColor(T.DangerText) end)
+	closeBtn.MouseEnter:Connect(function()
+		closeBtn.BackgroundColor3 = T.Danger; closeStroke.Color = T.Danger; closeIcon:SetColor(T.TextPrimary)
+	end)
+	closeBtn.MouseLeave:Connect(function()
+		closeBtn.BackgroundColor3 = T.Elevated; closeStroke.Color = T.BorderDefault; closeIcon:SetColor(T.TextSecondary)
+	end)
 	closeBtn.MouseButton1Click:Connect(function() win:Destroy() end)
 
 	-- Smooth Window Dragging (updates _basePos cleanly so open/close glide never fights dragging)
@@ -1288,31 +1252,35 @@ function Ketamine:CreateWindow(opts)
 	local body = create("Frame", {
 		Name = "Body",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(sideW, 54),
-		Size = UDim2.new(1, -sideW, 1, -54),
+		Position = UDim2.fromOffset(sideW, 56),
+		Size = UDim2.new(1, -sideW, 1, -56),
 		ZIndex = 3,
 	}, main)
 	win._body = body
+
+	-- Faint skeletal-formula watermark bleeding off the bottom-right corner
+	local watermark = buildKetamineLogo(body, 300, 232, T.Accent, 1.4, "header", 1)
+	watermark.Container.Name = "Watermark"
+	watermark.Container.AnchorPoint = Vector2.new(1, 1)
+	watermark.Container.Position = UDim2.new(1, 40, 1, 30)
+	watermark:SetTransparency(0.95)
+	win:_onAccent(function(c) watermark:SetColor(c) end)
 
 	--========================================================================--
 	--  Toast Notification Stack
 	--========================================================================--
 
+	-- Toasts are positioned manually (no UIListLayout) so the stack can glide
 	local toastStack = create("Frame", {
 		Name = "Notifications",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -18, 1, -18),
-		Size = UDim2.fromOffset(292, 320),
+		Position = UDim2.new(1, -20, 1, -20),
+		Size = UDim2.fromOffset(300, 1),
 		ZIndex = 70,
 	}, gui)
-	create("UIListLayout", {
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
-		Padding = UDim.new(0, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, toastStack)
 	win._toastStack = toastStack
+	win._toasts = {}
 
 	--========================================================================--
 	--  High-Detail Splash Loading Screen
@@ -1349,9 +1317,10 @@ function Ketamine:CreateWindow(opts)
 		}),
 	}, splashGlow)
 
-	local splashMol = buildKetamineLogo(splash, 168, 126, T.Accent, 2.35, "splash", 62)
+	local splashMol = buildKetamineLogo(splash, 176, 136, T.Accent, 1.8, "splash", 62, T.TextPrimary)
 	splashMol.Container.AnchorPoint = Vector2.new(0.5, 0)
-	splashMol.Container.Position = UDim2.new(0.5, 0, 0, 22)
+	splashMol.Container.Position = UDim2.new(0.5, 0, 0, 18)
+	splashMol:SetReveal(0)
 
 	local splashTitle = create("TextLabel", {
 		BackgroundTransparency = 1,
@@ -1480,10 +1449,12 @@ function Ketamine:CreateWindow(opts)
 			barFill.BackgroundTransparency = tr
 			barFill.Size = UDim2.fromScale(easeOutCubic(p), 1)
 			splashScale.Scale = lerp(0.88, 1.0, easeOutCubic(math.clamp(loadElapsed / 0.48, 0, 1)))
+			splashMol:SetReveal(easeOutCubic(math.clamp((loadElapsed - 0.08) / 0.8, 0, 1)))
 			splashMol:SetTransparency(tr)
 
 			if loadElapsed >= loadTotal then
 				win._loadingDone = true
+				win._settled = true
 				splash:Destroy()
 				-- Let animators settle initial active tab/toggles for 1 tick before snapshotting fade bases
 				for i = #win._animators, 1, -1 do
@@ -1512,6 +1483,12 @@ function Ketamine:CreateWindow(opts)
 		local isTransitioning = (eased > 0.005 and eased < 0.999)
 
 		if isTransitioning and not fadeSnap then
+			if not win._settled then
+				win._settled = true
+				for i = #win._animators, 1, -1 do
+					pcall(win._animators[i], 1, dt)
+				end
+			end
 			fadeSnap = captureFadeSnapshot()
 		end
 
@@ -1568,7 +1545,7 @@ function Ketamine:CreateWindow(opts)
 		-- 4. Step all widget, ESP preview & toast animators
 		local stepDt = win.SmoothMotion and dt or 1
 		for i = #win._animators, 1, -1 do
-			local ok, remove = pcall(win._animators[i], stepDt)
+			local ok, remove = pcall(win._animators[i], stepDt, dt)
 			if not ok or remove == true then
 				table.remove(win._animators, i)
 			end
@@ -1612,91 +1589,224 @@ function WindowMT:_applySearchFilter()
 	end
 end
 
+--========================================================================--
+--  Toast Notifications
+--  • Type badge (accent / success / warning / danger), auto-height message
+--  • Enter: slide in from the right with a soft overshoot + fade
+--  • Stack: other toasts glide to their new slots instead of jumping
+--  • Exit: slide right + fade while the slot collapses smoothly
+--  • Hover pauses the timer and reveals ×; click anywhere to dismiss
+--  • Max 4 on screen; all timing uses real frame time
+--========================================================================--
+
+local TOAST_W, TOAST_GAP, TOAST_MAX = 300, 8, 4
+local TOAST_ENTER, TOAST_EXIT = 0.42, 0.24
+
+function WindowMT:_stepToasts(realDt)
+	local list = self._toasts
+	local rdt = realDt or 1 / 60
+	local glide = 1 - math.exp(-rdt * 14)
+	local yCursor = 0
+	-- newest toast is last in the list and sits at the bottom of the stack
+	for i = #list, 1, -1 do
+		local t = list[i]
+		if t.phase ~= "out" then
+			if not t.hover then t.life += rdt end
+			t.enter = math.min(1, t.enter + rdt / TOAST_ENTER)
+			if t.life >= t.duration then t.phase = "out" end
+		else
+			t.exit = math.min(1, t.exit + rdt / TOAST_EXIT)
+		end
+
+		local slot = (t.h + TOAST_GAP) * (1 - easeInOutCubic(t.exit))
+		local targetY = -yCursor
+		yCursor += slot
+		t.y = t.fresh and targetY or lerp(t.y, targetY, glide)
+		t.fresh = false
+
+		local xIn = (1 - easeOutBack(t.enter, 1.0)) * (TOAST_W + 40)
+		local xOut = easeInCubic(t.exit) * 48
+		t.card.Position = UDim2.new(1, xIn + xOut, 1, math.floor(t.y + 0.5))
+
+		local alpha = math.clamp(t.enter * 1.6, 0, 1) * (1 - easeOutCubic(t.exit))
+		t.hoverT = lerp(t.hoverT, t.hover and 1 or 0, 1 - math.exp(-rdt * 16))
+		t.apply(alpha)
+
+		if t.exit >= 1 then
+			t.card:Destroy()
+			table.remove(list, i)
+		end
+	end
+end
+
 function WindowMT:Notify(opts)
 	opts = opts or {}
+	if self.Silent and not opts.Force then return end
+	if not self._toastStack then return end
 	local T = self.Theme
-	local duration = opts.Duration or 3.2
-	local kind = opts.Type or "accent"
-	local barCol = (kind == "danger" and T.Danger) or (kind == "success" and T.Success) or T.Accent
+	local duration = math.max(tonumber(opts.Duration) or 4, 0.8)
+	local KINDS = {
+		accent  = { T.Accent,  "i" },
+		success = { T.Success, nil }, -- check icon
+		warning = { T.Warning, "!" },
+		danger  = { T.Danger,  "!" },
+	}
+	local kind = KINDS[opts.Type or "accent"] or KINDS.accent
+	local col, glyph = kind[1], kind[2]
+	local title = tostring(opts.Title or "Ketamine")
+	local message = tostring(opts.Message or "")
 
-	local card = create("Frame", {
-		Size = UDim2.fromOffset(284, 58),
+	-- Measure the message so the card fits it (wraps to 2 lines, then truncates)
+	local textW = TOAST_W - 50 - 38
+	local msgH = 0
+	if message ~= "" then
+		local ok, size = pcall(function()
+			return TextService:GetTextSize(message, 12, T.FontRegular, Vector2.new(textW, 1000))
+		end)
+		msgH = math.clamp(ok and size.Y or 16, 16, 32)
+	end
+	local h = math.max(52, 12 + 17 + (msgH > 0 and (3 + msgH) or 0) + 14)
+
+	local card = create("TextButton", {
+		Name = "Toast",
+		AutoButtonColor = false,
+		Text = "",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, TOAST_W + 40, 1, 0),
+		Size = UDim2.fromOffset(TOAST_W, h),
 		BackgroundColor3 = T.Card,
 		BackgroundTransparency = 1,
-		ClipsDescendants = true,
 		ZIndex = 71,
 	}, self._toastStack)
-	addCorner(card, 9)
-	local brd = addStroke(card, T.BorderDefault, 1, 1)
+	addCorner(card, 10)
+	local stroke = addStroke(card, T.BorderDefault, 1, 1)
 
-	local accentBar = create("Frame", {
-		Size = UDim2.new(0, 3, 1, 0),
-		BackgroundColor3 = barCol,
-		BorderSizePixel = 0,
+	local badge = create("Frame", {
+		Position = UDim2.fromOffset(12, 12),
+		Size = UDim2.fromOffset(28, 28),
+		BackgroundColor3 = col,
+		BackgroundTransparency = 1,
 		ZIndex = 72,
 	}, card)
+	addPill(badge)
+	local badgeGlyph, badgeIcon
+	if glyph then
+		badgeGlyph = create("TextLabel", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Text = glyph,
+			Font = T.FontSemiBold,
+			TextSize = 14,
+			TextColor3 = col,
+			TextTransparency = 1,
+			ZIndex = 73,
+		}, badge)
+	else
+		badgeIcon = buildIcon(badge, "check", 14, col, 73)
+		badgeIcon.Frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		badgeIcon.Frame.Position = UDim2.fromScale(0.5, 0.5)
+		badgeIcon.Frame.ImageTransparency = 1
+	end
 
-	local tLbl = create("TextLabel", {
+	local titleLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(14, 10),
-		Size = UDim2.new(1, -24, 0, 16),
-		Text = opts.Title or "Ketamine",
+		Position = UDim2.fromOffset(50, 12),
+		Size = UDim2.fromOffset(textW, 17),
+		Text = title,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontSemiBold,
-		TextSize = 12,
+		TextSize = 13,
 		TextColor3 = T.TextPrimary,
 		TextTransparency = 1,
 		ZIndex = 72,
 	}, card)
 
-	local mLbl = create("TextLabel", {
+	local msgLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(14, 28),
-		Size = UDim2.new(1, -24, 0, 16),
-		Text = opts.Message or "",
+		Position = UDim2.fromOffset(50, 32),
+		Size = UDim2.fromOffset(textW, msgH),
+		Text = message,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontRegular,
-		TextSize = 11,
+		TextSize = 12,
 		TextColor3 = T.TextSecondary,
 		TextTransparency = 1,
+		Visible = message ~= "",
 		ZIndex = 72,
 	}, card)
 
+	local closeIcon = buildIcon(card, "close", 10, T.TextSecondary, 73)
+	closeIcon.Frame.AnchorPoint = Vector2.new(1, 0)
+	closeIcon.Frame.Position = UDim2.new(1, -12, 0, 13)
+	closeIcon.Frame.ImageTransparency = 1
+
+	-- Inset progress line keeps clear of the rounded corners
+	local progTrack = create("Frame", {
+		Position = UDim2.new(0, 10, 1, -2),
+		Size = UDim2.new(1, -20, 0, 2),
+		BackgroundTransparency = 1,
+		ZIndex = 72,
+	}, card)
 	local prog = create("Frame", {
-		Position = UDim2.new(0, 3, 1, -2),
-		Size = UDim2.new(1, -3, 0, 2),
-		BackgroundColor3 = barCol,
-		BackgroundTransparency = 0.4,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = col,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 72,
-	}, card)
+	}, progTrack)
+	addPill(prog)
 
-	local elapsed = 0
-	self._animators[#self._animators + 1] = function(dt)
-		if not card.Parent then return true end
-		elapsed += dt
-		local alpha
-		if elapsed < 0.22 then
-			alpha = easeOutCubic(elapsed / 0.22)
-		elseif elapsed < duration - 0.25 then
-			alpha = 1
-		else
-			alpha = 1 - easeOutCubic((elapsed - (duration - 0.25)) / 0.25)
-		end
-		local tr = 1 - alpha
-		card.BackgroundTransparency = lerp(self.LiquidGlass and 0.26 or 0, 1, tr)
-		brd.Transparency = tr
-		accentBar.BackgroundTransparency = tr
-		tLbl.TextTransparency = tr
-		mLbl.TextTransparency = tr
-		prog.Size = UDim2.new(math.clamp(1 - elapsed / duration, 0, 1), -3, 0, 2)
-		if elapsed >= duration then
-			card:Destroy()
-			return true
-		end
-		return false
+	local toast = {
+		card = card, h = h, y = 0, fresh = true,
+		life = 0, duration = duration, enter = 0, exit = 0,
+		phase = "in", hover = false, hoverT = 0,
+	}
+	local win = self
+	function toast.apply(alpha)
+		local fade = function(base) return 1 - (1 - base) * alpha end
+		card.BackgroundTransparency = fade(win.LiquidGlass and 0.18 or 0)
+		stroke.Transparency = fade(0)
+		stroke.Color = T.BorderDefault:Lerp(T.NavBorder, toast.hoverT)
+		badge.BackgroundTransparency = fade(0.86)
+		if badgeGlyph then badgeGlyph.TextTransparency = fade(0) end
+		if badgeIcon then badgeIcon.Frame.ImageTransparency = fade(0) end
+		titleLbl.TextTransparency = fade(0)
+		msgLbl.TextTransparency = fade(0)
+		closeIcon.Frame.ImageTransparency = fade(1 - toast.hoverT)
+		prog.BackgroundTransparency = fade(0.3)
+		prog.Size = UDim2.fromScale(math.clamp(1 - toast.life / toast.duration, 0, 1), 1)
 	end
+
+	card.MouseEnter:Connect(function() toast.hover = true end)
+	card.MouseLeave:Connect(function() toast.hover = false end)
+	card.MouseButton1Click:Connect(function() toast.phase = "out" end)
+
+	local list = self._toasts
+	list[#list + 1] = toast
+	-- Keep at most TOAST_MAX live toasts: retire the oldest first
+	local live = 0
+	for i = #list, 1, -1 do
+		if list[i].phase ~= "out" then
+			live += 1
+			if live > TOAST_MAX then list[i].phase = "out" end
+		end
+	end
+
+	if not self._toastAnimator then
+		self._toastAnimator = true
+		self._animators[#self._animators + 1] = function(_, realDt)
+			self:_stepToasts(realDt)
+			return false
+		end
+	end
+
+	return {
+		Dismiss = function() toast.phase = "out" end,
+	}
 end
 
 function WindowMT:Destroy()
@@ -1801,7 +1911,6 @@ function WindowMT:AddTab(name, iconName)
 	local function activate()
 		self._activeTab = tab
 		self._pageTitle.Text = name
-		self._pageCrumb.Text = "Navigation / " .. name
 		for _, t in ipairs(self._tabs) do
 			t._page.Visible = (t == tab)
 		end
@@ -1835,6 +1944,7 @@ function WindowMT:AddTab(name, iconName)
 	if not self._activeTab then activate() end
 
 	function tab:AddSection(title, side)
+		title = tostring(title or "Section")
 		local col = (side == "right") and self._cols.right or self._cols.left
 		local card = create("Frame", {
 			Name = "Section_" .. title,
@@ -1858,43 +1968,42 @@ function WindowMT:AddTab(name, iconName)
 
 		local header = create("Frame", {
 			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, 30),
+			Size = UDim2.new(1, 0, 0, 38),
 			ZIndex = 5,
 		}, card)
 
-		local pip = create("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 14, 0.5, 3),
-			Size = UDim2.fromOffset(5, 5),
-			BackgroundColor3 = T.Accent,
-			ZIndex = 6,
-		}, header)
-		addPill(pip)
-		self._window:_onAccent(function(c) pip.BackgroundColor3 = c end)
-
 		create("TextLabel", {
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(25, 6),
-			Size = UDim2.new(1, -36, 1, -6),
-			Text = string.upper(title),
+			Position = UDim2.fromOffset(16, 0),
+			Size = UDim2.new(1, -32, 1, 0),
+			Text = title,
 			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 			Font = T.FontSemiBold,
-			TextSize = 10,
-			TextColor3 = T.TextMuted,
+			TextSize = 12,
+			TextColor3 = T.TextPrimary,
+			ZIndex = 6,
+		}, header)
+
+		create("Frame", {
+			Position = UDim2.new(0, 0, 1, -1),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = T.BorderSubtle,
+			BorderSizePixel = 0,
 			ZIndex = 6,
 		}, header)
 
 		local holder = create("Frame", {
 			Name = "Widgets",
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(0, 30),
+			Position = UDim2.fromOffset(0, 38),
 			Size = UDim2.new(1, 0, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			ZIndex = 5,
 		}, card)
-		addPadding(holder, 6, 14, 14, 14)
+		addPadding(holder, 14, 16, 16, 16)
 		create("UIListLayout", {
-			Padding = UDim.new(0, 10),
+			Padding = UDim.new(0, 12),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}, holder)
 
@@ -1922,7 +2031,7 @@ function SectionMT:AddCheckbox(opts)
 	local win, T = self._window, self._window.Theme
 	local cb = opts.Callback or function() end
 	local hasSub = opts.Description ~= nil and opts.Description ~= ""
-	local rowH = hasSub and 34 or 22
+	local rowH = hasSub and 36 or 22
 
 	local row = create("TextButton", {
 		AutoButtonColor = false,
@@ -1932,23 +2041,23 @@ function SectionMT:AddCheckbox(opts)
 		ZIndex = 6,
 	}, self._holder)
 
-	local titleLbl = create("TextLabel", {
+	local _titleLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, hasSub and 1 or 0),
-		Size = UDim2.new(1, -46, 0, hasSub and 16 or rowH),
+		Size = UDim2.new(1, -50, 0, hasSub and 16 or rowH),
 		Text = opts.Text or "Toggle",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontMedium,
 		TextSize = 13,
-		TextColor3 = T.TextSecondary,
+		TextColor3 = T.TextPrimary,
 		ZIndex = 6,
 	}, row)
 
 	if hasSub then
 		create("TextLabel", {
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(0, 18),
-			Size = UDim2.new(1, -46, 0, 14),
+			Position = UDim2.fromOffset(0, 19),
+			Size = UDim2.new(1, -50, 0, 14),
 			Text = opts.Description,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1962,7 +2071,7 @@ function SectionMT:AddCheckbox(opts)
 	local track = create("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(36, 20),
+		Size = UDim2.fromOffset(38, 22),
 		BackgroundColor3 = T.Elevated,
 		ZIndex = 6,
 	}, row)
@@ -1972,8 +2081,8 @@ function SectionMT:AddCheckbox(opts)
 	local knob = create("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 3, 0.5, 0),
-		Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = T.TextMuted,
+		Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = T.TextSecondary,
 		ZIndex = 7,
 	}, track)
 	addPill(knob)
@@ -2003,13 +2112,10 @@ function SectionMT:AddCheckbox(opts)
 		anim = lerp(anim, obj.Value and 1 or 0, dt * T.AnimSpeed)
 		hovT = lerp(hovT, hov and 1 or 0, dt * T.AnimSpeed)
 
-		local onTrack = T.Shell:Lerp(T.Accent, 0.24)
-		track.BackgroundColor3 = T.Elevated:Lerp(onTrack, anim)
-		trackStroke.Color = T.BorderDefault:Lerp(T.Accent, math.max(anim * 0.78, hovT * 0.45))
-
+		track.BackgroundColor3 = T.Elevated:Lerp(T.Hover, hovT * (1 - anim)):Lerp(T.Accent, anim)
+		trackStroke.Color = T.BorderDefault:Lerp(T.Accent, anim)
 		knob.Position = UDim2.new(0, lerp(3, 19, anim), 0.5, 0)
-		knob.BackgroundColor3 = T.TextMuted:Lerp(T.Accent, anim)
-		titleLbl.TextColor3 = T.TextSecondary:Lerp(T.TextPrimary, math.max(anim, hovT * 0.6))
+		knob.BackgroundColor3 = T.TextSecondary:Lerp(T.Shell, anim)
 	end
 
 	win:_registerFlag(opts.Flag, obj, "bool")
@@ -2028,14 +2134,25 @@ function SectionMT:AddSlider(opts)
 	local suffix = opts.Suffix or ""
 	local cb = opts.Callback or function() end
 
+	if maxV < minV then minV, maxV = maxV, minV end
+	if step <= 0 then step = 1 end
+	local function decimalsOf(n)
+		local f = tostring(n):match("%.(%d+)$")
+		return f and #f or 0
+	end
+	local decimals = math.min(math.max(decimalsOf(step), decimalsOf(minV)), 6)
+
 	local function snap(v)
 		v = math.clamp(v, minV, maxV)
-		return math.clamp(math.floor((v - minV) / step + 0.5) * step + minV, minV, maxV)
+		local r = minV + math.floor((v - minV) / step + 0.5) * step
+		-- Strip floating-point noise (0.30000000000000004 -> 0.3)
+		r = tonumber(string.format("%." .. decimals .. "f", r)) or r
+		return math.clamp(r, minV, maxV)
 	end
 
 	local wrap = create("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 38),
+		Size = UDim2.new(1, 0, 0, 40),
 		ZIndex = 6,
 	}, self._holder)
 
@@ -2051,43 +2168,32 @@ function SectionMT:AddSlider(opts)
 		ZIndex = 6,
 	}, wrap)
 
-	local badge = create("Frame", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, 0),
-		Size = UDim2.fromOffset(0, 18),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = T.Accent,
-		BackgroundTransparency = 0.90,
-		ZIndex = 6,
-	}, wrap)
-	addCorner(badge, 5)
-	addPadding(badge, 0, 6, 0, 6)
-	local badgeStroke = addStroke(badge, T.Accent, 1, 0.72)
-
 	local valLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(0, 0, 1, 0),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 1),
+		Size = UDim2.fromOffset(0, 17),
 		AutomaticSize = Enum.AutomaticSize.X,
-		TextXAlignment = Enum.TextXAlignment.Center,
+		TextXAlignment = Enum.TextXAlignment.Right,
 		Font = T.FontMono,
-		TextSize = 11,
-		TextColor3 = T.Accent,
+		TextSize = 12,
+		TextColor3 = T.TextSecondary,
 		ZIndex = 7,
-	}, badge)
+	}, wrap)
 
 	local hitArea = create("TextButton", {
 		AutoButtonColor = false,
 		Text = "",
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 22),
-		Size = UDim2.new(1, 0, 0, 16),
+		Size = UDim2.new(1, 0, 0, 18),
 		ZIndex = 7,
 	}, wrap)
 
 	local track = create("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 6, 0.5, 0),
-		Size = UDim2.new(1, -12, 0, 4),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.new(1, 0, 0, 6),
 		BackgroundColor3 = T.Elevated,
 		BorderSizePixel = 0,
 		ZIndex = 6,
@@ -2108,19 +2214,16 @@ function SectionMT:AddSlider(opts)
 	local thumb = create("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(1, 0.5),
-		Size = UDim2.fromOffset(12, 12),
-		BackgroundColor3 = T.TextPrimary,
+		Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = T.Accent,
 		ZIndex = 8,
 	}, fill)
 	addPill(thumb)
-	local thumbStroke = addStroke(thumb, T.Accent, 2)
+	addStroke(thumb, T.Card, 3)
 
 	win:_onAccent(function(c, deep)
-		badge.BackgroundColor3 = c
-		badgeStroke.Color = c
-		valLbl.TextColor3 = c
 		fillGrad.Color = ColorSequence.new(deep, c)
-		thumbStroke.Color = c
+		thumb.BackgroundColor3 = c
 	end)
 
 	local obj = {
@@ -2132,8 +2235,7 @@ function SectionMT:AddSlider(opts)
 	local dragging, hov = false, false
 
 	local function refreshLabel()
-		local fmt = (step % 1 == 0) and "%d%s" or "%.2f%s"
-		valLbl.Text = string.format(fmt, obj.Value, suffix)
+		valLbl.Text = string.format("%." .. decimals .. "f%s", obj.Value, suffix)
 	end
 	refreshLabel()
 
@@ -2171,12 +2273,12 @@ function SectionMT:AddSlider(opts)
 		end
 	end)
 
-	local knobSize = 12
+	local knobSize = 16
 	win._animators[#win._animators + 1] = function(dt)
 		local target = (obj.Value - minV) / math.max(maxV - minV, 1e-6)
 		dispPct = lerp(dispPct, target, dt * T.AnimSpeed)
 		fill.Size = UDim2.fromScale(math.clamp(dispPct, 0, 1), 1)
-		knobSize = lerp(knobSize, (dragging and 14) or (hov and 13) or 12, dt * T.AnimSpeed)
+		knobSize = lerp(knobSize, (dragging and 18) or (hov and 17) or 16, dt * T.AnimSpeed)
 		thumb.Size = UDim2.fromOffset(knobSize, knobSize)
 	end
 
@@ -2194,15 +2296,15 @@ function SectionMT:AddButton(opts)
 
 	local btn = create("TextButton", {
 		AutoButtonColor = false,
-		Size = UDim2.new(1, 0, 0, 31),
+		Size = UDim2.new(1, 0, 0, 34),
 		BackgroundColor3 = T.Elevated,
 		Text = opts.Text or "Button",
 		Font = T.FontSemiBold,
-		TextSize = 12,
+		TextSize = 13,
 		TextColor3 = T.TextPrimary,
 		ZIndex = 6,
 	}, self._holder)
-	addCorner(btn, 7)
+	addCorner(btn, 8)
 	local brd = addStroke(btn, T.BorderDefault, 1)
 
 	local hov, hovT, flash = false, 0, 0
@@ -2220,10 +2322,12 @@ function SectionMT:AddButton(opts)
 		flash = lerp(flash, 0, dt * 8)
 
 		if variant == "primary" then
-			btn.BackgroundColor3 = T.Shell:Lerp(T.Accent, 0.14 + hovT * 0.09 + flash * 0.24)
-			btn.TextColor3 = T.Accent:Lerp(T.TextPrimary, flash * 0.6)
-			brd.Color = T.Accent
-			brd.Transparency = lerp(0.50, 0.12, math.max(hovT, flash))
+			local a = T.Accent
+			local lum = 0.2126 * a.R + 0.7152 * a.G + 0.0722 * a.B
+			btn.BackgroundColor3 = a:Lerp(Color3.new(1, 1, 1), hovT * 0.18 + flash * 0.35)
+			btn.TextColor3 = (lum > 0.5) and T.Shell or T.TextPrimary
+			brd.Color = a
+			brd.Transparency = 0
 		elseif variant == "danger" then
 			btn.BackgroundColor3 = T.Shell:Lerp(T.Danger, 0.12 + hovT * 0.10 + flash * 0.25)
 			btn.TextColor3 = T.DangerText:Lerp(T.TextPrimary, flash * 0.6)
@@ -2249,7 +2353,7 @@ function SectionMT:AddTextbox(opts)
 
 	local wrap = create("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 50),
+		Size = UDim2.new(1, 0, 0, 52),
 		ZIndex = 6,
 	}, self._holder)
 
@@ -2259,19 +2363,19 @@ function SectionMT:AddTextbox(opts)
 		Text = opts.Text or "Input",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontMedium,
-		TextSize = 13,
-		TextColor3 = T.TextPrimary,
+		TextSize = 12,
+		TextColor3 = T.TextSecondary,
 		ZIndex = 6,
 	}, wrap)
 
 	local well = create("Frame", {
-		Position = UDim2.fromOffset(0, 21),
-		Size = UDim2.new(1, 0, 0, 29),
+		Position = UDim2.fromOffset(0, 20),
+		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = T.Input,
 		ZIndex = 6,
 	}, wrap)
-	addCorner(well, 7)
-	local brd = addStroke(well, T.BorderSubtle, 1)
+	addCorner(well, 8)
+	local brd = addStroke(well, T.BorderDefault, 1)
 
 	local icon = buildIcon(well, "terminal", 13, T.TextMuted, 7)
 	icon.Frame.AnchorPoint = Vector2.new(0, 0.5)
@@ -2297,22 +2401,27 @@ function SectionMT:AddTextbox(opts)
 
 	function obj:Get() return self.Value end
 	function obj:Set(str)
-		self.Value = tostring(str or "")
-		box.Text = self.Value
-		cb(self.Value)
+		local s = tostring(str or "")
+		if opts.Numeric then
+			s = s:gsub("[^%d%.%-]", "")
+			if s ~= "" and tonumber(s) == nil then s = self.Value end
+		end
+		box.Text = s
+		if s ~= self.Value then
+			self.Value = s
+			cb(s)
+		end
 	end
 
 	box.Focused:Connect(function() focused = true end)
 	box.FocusLost:Connect(function()
 		focused = false
-		local txt = box.Text
-		if opts.Numeric then txt = txt:gsub("[^%d%.%-]", "") end
-		obj:Set(txt)
+		obj:Set(box.Text)
 	end)
 
 	win._animators[#win._animators + 1] = function(dt)
 		focusT = lerp(focusT, focused and 1 or 0, dt * T.AnimSpeed)
-		brd.Color = T.BorderSubtle:Lerp(T.Accent, focusT * 0.75)
+		brd.Color = T.BorderDefault:Lerp(T.Accent, focusT * 0.75)
 		icon:SetColor(T.TextMuted:Lerp(T.Accent, focusT))
 	end
 
@@ -2331,7 +2440,7 @@ function SectionMT:AddDropdown(opts)
 
 	local wrap = create("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 50),
+		Size = UDim2.new(1, 0, 0, 52),
 		ClipsDescendants = false,
 		ZIndex = 6,
 	}, self._holder)
@@ -2342,21 +2451,21 @@ function SectionMT:AddDropdown(opts)
 		Text = opts.Text or "Dropdown",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontMedium,
-		TextSize = 13,
-		TextColor3 = T.TextPrimary,
+		TextSize = 12,
+		TextColor3 = T.TextSecondary,
 		ZIndex = 6,
 	}, wrap)
 
 	local trigger = create("TextButton", {
 		AutoButtonColor = false,
 		Text = "",
-		Position = UDim2.fromOffset(0, 21),
-		Size = UDim2.new(1, 0, 0, 29),
+		Position = UDim2.fromOffset(0, 20),
+		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = T.Input,
 		ZIndex = 6,
 	}, wrap)
-	addCorner(trigger, 7)
-	local trigStroke = addStroke(trigger, T.BorderSubtle, 1)
+	addCorner(trigger, 8)
+	local trigStroke = addStroke(trigger, T.BorderDefault, 1)
 
 	local valLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
@@ -2364,8 +2473,8 @@ function SectionMT:AddDropdown(opts)
 		Size = UDim2.new(1, -34, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Font = T.FontMedium,
-		TextSize = 12,
+		Font = T.FontRegular,
+		TextSize = 13,
 		TextColor3 = T.TextPrimary,
 		ZIndex = 7,
 	}, trigger)
@@ -2377,7 +2486,7 @@ function SectionMT:AddDropdown(opts)
 	-- Dedicated 2px-bleed clip wrapper so listWrap's 1px UIStroke never clips on any side!
 	local listClip = create("Frame", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, -2, 0, 54),
+		Position = UDim2.new(0, -2, 0, 56),
 		Size = UDim2.new(1, 4, 0, 0),
 		ClipsDescendants = true,
 		Visible = false,
@@ -2494,9 +2603,14 @@ function SectionMT:AddDropdown(opts)
 	end
 
 	function obj:Set(val)
-		if isMulti and type(val) == "table" then
+		if isMulti then
+			-- Always keep the multi-select value as a set, whatever was passed in
 			self.Value = {}
-			for _, v in ipairs(val) do self.Value[v] = true end
+			if type(val) == "table" then
+				for _, v in ipairs(val) do self.Value[v] = true end
+			elseif val ~= nil then
+				self.Value[val] = true
+			end
 		else
 			self.Value = val
 		end
@@ -2506,6 +2620,9 @@ function SectionMT:AddDropdown(opts)
 
 	function obj:SetOptions(newOpts)
 		self.Options = newOpts or {}
+		if not isMulti and not table.find(self.Options, self.Value) then
+			self.Value = self.Options[1] or ""
+		end
 		rebuild()
 	end
 
@@ -2520,10 +2637,10 @@ function SectionMT:AddDropdown(opts)
 		listWrap.Size = UDim2.new(1, -4, 0, fullH)
 		listClip.Size = UDim2.new(1, 4, 0, (fullH + 3) * openT)
 		listClip.Visible = openT > 0.02
-		wrap.Size = UDim2.new(1, 0, 0, 50 + (fullH + 7) * openT)
+		wrap.Size = UDim2.new(1, 0, 0, 52 + (fullH + 7) * openT)
 		chev.Frame.Rotation = openT * 180
 		chev:SetColor(T.TextMuted:Lerp(T.Accent, openT))
-		trigStroke.Color = T.BorderSubtle:Lerp(T.Accent, openT * 0.7)
+		trigStroke.Color = T.BorderDefault:Lerp(T.Accent, openT * 0.7)
 	end
 
 	win:_registerFlag(opts.Flag, obj, isMulti and "table" or "string")
@@ -2539,7 +2656,7 @@ function SectionMT:AddKeybind(opts)
 
 	local row = create("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 26),
+		Size = UDim2.new(1, 0, 0, 28),
 		ZIndex = 6,
 	}, self._holder)
 
@@ -2558,17 +2675,17 @@ function SectionMT:AddKeybind(opts)
 		AutoButtonColor = false,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(0, 22),
+		Size = UDim2.fromOffset(0, 28),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = T.Elevated,
 		Text = formatKeyName(opts.Default or Enum.KeyCode.K),
 		Font = T.FontMono,
-		TextSize = 11,
+		TextSize = 12,
 		TextColor3 = T.TextPrimary,
 		ZIndex = 7,
 	}, row)
-	addCorner(chip, 5)
-	addPadding(chip, 0, 8, 0, 8)
+	addCorner(chip, 7)
+	addPadding(chip, 0, 11, 0, 11)
 	local chipStroke = addStroke(chip, T.BorderDefault, 1)
 
 	local obj = { Value = opts.Default or Enum.KeyCode.K, _root = row, _searchText = opts.Text or "Keybind" }
@@ -2576,12 +2693,30 @@ function SectionMT:AddKeybind(opts)
 
 	function obj:Get() return self.Value end
 	function obj:Set(kc)
-		self.Value = kc
+		kc = resolveKeyCode(kc)
+		if not kc then return end
 		chip.Text = formatKeyName(kc)
+		if self.Value == kc then return end
+		self.Value = kc
 		cb(kc)
 	end
 
+	function obj:_cancelListen()
+		listening = false
+		chipStroke.Color = T.BorderDefault
+		chip.Text = formatKeyName(self.Value)
+		if win._activeKeyListener == self then win._activeKeyListener = nil end
+		task.defer(function()
+			if not win._activeKeyListener then win._listeningKey = false end
+		end)
+	end
+
 	chip.MouseButton1Click:Connect(function()
+		-- Only one keybind may listen at a time
+		if win._activeKeyListener and win._activeKeyListener ~= obj then
+			win._activeKeyListener:_cancelListen()
+		end
+		win._activeKeyListener = obj
 		listening = true
 		win._listeningKey = true
 		chip.Text = "..."
@@ -2590,7 +2725,23 @@ function SectionMT:AddKeybind(opts)
 
 	win._conns[#win._conns + 1] = UserInputService.InputBegan:Connect(function(input)
 		if not listening then return end
+		if UserInputService:GetFocusedTextBox() ~= nil then return end
+		-- Clicking elsewhere cancels listening (otherwise the toggle key stays blocked)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			task.defer(function()
+				if listening and win._activeKeyListener == obj and chip.Text == "..." then
+					-- the chip's own click re-arms before this runs; only cancel stray clicks
+					local mp = UserInputService:GetMouseLocation()
+					local p, s = chip.AbsolutePosition, chip.AbsoluteSize
+					if not (mp.X >= p.X and mp.X <= p.X + s.X and mp.Y >= p.Y and mp.Y <= p.Y + s.Y) then
+						obj:_cancelListen()
+					end
+				end
+			end)
+			return
+		end
 		if input.UserInputType == Enum.UserInputType.Keyboard then
+			if win._activeKeyListener == obj then win._activeKeyListener = nil end
 			listening = false
 			task.defer(function() win._listeningKey = false end)
 			chipStroke.Color = T.BorderDefault
@@ -2612,7 +2763,9 @@ function SectionMT:AddColorWheel(opts)
 	opts = opts or {}
 	local win, T = self._window, self._window.Theme
 	local cb = opts.Callback or function() end
-	local initCol = opts.Default or T.Accent
+	local initCol = opts.Default
+	if type(initCol) == "string" then initCol = hexToColor(initCol) end
+	if typeof(initCol) ~= "Color3" then initCol = T.Accent end
 	local h0, s0, v0 = initCol:ToHSV()
 
 	local HEADER_H = 26
@@ -2903,11 +3056,17 @@ function SectionMT:AddColorWheel(opts)
 			col = hexToColor(col)
 			if not col then return end
 		end
-		self.H, self.S, self.V = col:ToHSV()
+		if typeof(col) ~= "Color3" then return end
+		if col == self.Value then return end
+		local h, sat, v = col:ToHSV()
+		-- Greys report hue 0; keep the current hue so the slider doesn't jump
+		if sat > 0.001 and v > 0.001 then self.H = h end
+		self.S, self.V = sat, v
 		syncVisuals(true)
 	end
 
 	local function updateSV(pos)
+		pos = Vector2.new(pos.X, pos.Y + GuiService:GetGuiInset().Y)
 		obj.S = math.clamp((pos.X - svCanvas.AbsolutePosition.X) / math.max(svCanvas.AbsoluteSize.X, 1), 0, 1)
 		obj.V = 1 - math.clamp((pos.Y - svCanvas.AbsolutePosition.Y) / math.max(svCanvas.AbsoluteSize.Y, 1), 0, 1)
 		syncVisuals(true)
@@ -3510,8 +3669,11 @@ function SectionMT:AddESPPreview(opts)
 		state.Health = hpCycle[hpIdx]
 	end)
 
+	local firstAccent = true
 	win:_onAccent(function(c)
-		if not opts.LockColor then
+		local skip = firstAccent and opts.Color ~= nil
+		firstAccent = false
+		if not opts.LockColor and not skip then
 			state.Color = c
 			state.ChamsColor = c
 			obj:Refresh()
@@ -3597,14 +3759,18 @@ function SectionMT:AddESPPreview(opts)
 
 	-- Per-frame 3D orbit + real-time 3D->2D ESP projection (unified RenderStepped)
 	local pulseT = 0
-	win._animators[#win._animators + 1] = function(dt)
+	local layerWarned = {}
+	win._animators[#win._animators + 1] = function(_, realDt)
 		if not stage.Parent then return true end
+		local dt = realDt or 1 / 60
 		pulseT += dt
 		liveDot.BackgroundTransparency = 0.25 + 0.35 * math.sin(pulseT * 3.5)
 
 		-- Skip heavy 3D projection when tab or window isn't visible
 		if not win.Visible or not stage.Visible then return false end
-		local sw, sh = stage.AbsoluteSize.X, stage.AbsoluteSize.Y
+		-- AbsoluteSize is post-UIScale; overlay offsets get scaled again, so undo it
+		local sc = math.max(win.Scale, 0.01)
+		local sw, sh = stage.AbsoluteSize.X / sc, stage.AbsoluteSize.Y / sc
 		if sw < 20 or sh < 20 then return false end
 
 		-- Smooth orbit camera rotation around the 3D avatar
@@ -3646,10 +3812,10 @@ function SectionMT:AddESPPreview(opts)
 			minX, minY, maxX, maxY = sw * 0.30, sh * 0.16, sw * 0.70, sh * 0.80
 		else
 			-- Tight breathing margin around the 3D avatar
-			minX = math.clamp(minX - 6, 26, sw - 40)
-			minY = math.clamp(minY - 6, 30, sh - 60)
-			maxX = math.clamp(maxX + 6, minX + 36, sw - 54)
-			maxY = math.clamp(maxY + 4, minY + 60, sh - 28)
+			minX = math.clamp(minX - 6, 26, math.max(26, sw - 40))
+			minY = math.clamp(minY - 6, 30, math.max(30, sh - 60))
+			maxX = math.clamp(maxX + 6, minX + 36, math.max(minX + 36, sw - 54))
+			maxY = math.clamp(maxY + 4, minY + 60, math.max(minY + 60, sh - 28))
 		end
 
 		local bx, by = math.floor(minX + 0.5), math.floor(minY + 0.5)
@@ -3700,6 +3866,12 @@ function SectionMT:AddESPPreview(opts)
 		end
 
 		-- Project 3D Skeleton Bones & Head Reticle
+		for k in pairs(projectedRig) do
+			if k ~= "Bounds" then projectedRig[k] = nil end
+		end
+		if not (avatarModel and avatarModel.Parent) then
+			for _, seg in ipairs(skelSegs) do seg.Visible = false end
+		end
 		if avatarModel and avatarModel.Parent then
 			local j3 = get3DJoints(avatarModel)
 			for k, pos3 in pairs(j3) do
@@ -3733,7 +3905,11 @@ function SectionMT:AddESPPreview(opts)
 					ZIndex = 14,
 				}, customLayerFolder)
 			end
-			pcall(fn, container, projectedRig, state, avatarModel)
+			local ok, err = pcall(fn, container, projectedRig, state, avatarModel)
+			if not ok and not layerWarned[id] then
+				layerWarned[id] = true
+				warn("[Ketamine] ESP layer '" .. tostring(id) .. "' errored: " .. tostring(err))
+			end
 		end
 
 		return false
@@ -3870,8 +4046,10 @@ function WindowMT:BuildConfigTab(tab)
 		Callback = function()
 			local payload = self:ExportConfig()
 			jsonInput:Set(payload)
-			if typeof(setclipboard) == "function" then
-				pcall(setclipboard, payload)
+			local clip = (typeof(setclipboard) == "function" and setclipboard)
+				or (typeof(toclipboard) == "function" and toclipboard)
+				or (typeof(setrbxclipboard) == "function" and setrbxclipboard)
+			if clip and pcall(clip, payload) then
 				self:Notify({ Title = "Copied", Message = "Config JSON copied to clipboard.", Type = "accent" })
 			else
 				self:Notify({ Title = "Exported", Message = "JSON populated in Import field.", Type = "accent" })
