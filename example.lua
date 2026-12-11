@@ -1,16 +1,17 @@
 --[[
-    Ketamine UI Framework v3.8.0 — Full Feature Example
-    Loads the library from github.com/dnswire/ketamine-ui (main branch).
+    Ketamine UI Framework v3.9.0 — Full Feature Example
+    Loads the library through the key loader (github.com/dnswire/ketamine-ui).
 --]]
 
--- The "?v=" query makes every run fetch a fresh copy, so GitHub's CDN or an
--- executor cache can't hand back an older source.lua than this example needs.
-local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
-local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
+-- Your access key. The loader sends it to the auth server, which returns the
+-- library only for a valid key. The "?v=" query always fetches a fresh loader.
+getgenv().KETAMINE_KEY = getgenv().KETAMINE_KEY or "PASTE-YOUR-KEY-HERE"
+local LOADER_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
+local Ketamine = loadstring(game:HttpGet(LOADER_URL .. "?v=" .. tostring(os.time())))()
 
--- This example uses v3.5 APIs (color swatches, fonts, Theme names, dialogs, tooltips...). Fail loudly
+-- This example uses v3.9 APIs (keybind modes, color swatches, fonts, dialogs...). Fail loudly
 -- with a clear message instead of a cryptic error if an older library loads.
-local REQUIRED_VERSION = "3.5.0"
+local REQUIRED_VERSION = "3.9.0"
 local function versionNumber(v)
 	local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)")
 	return (tonumber(a) or 0) * 1e6 + (tonumber(b) or 0) * 1e3 + (tonumber(c) or 0)
@@ -43,6 +44,7 @@ local Window = Ketamine:CreateWindow({
 	Theme               = "Obsidian",     -- "Obsidian" | "Midnight" | "Graphite" | { ...overrides }
 	-- Accent           = Color3.fromRGB(167, 139, 250), -- optional accent override
 	Watermark           = true,           -- Top-right title · fps · clock pill
+	KeybindList         = true,           -- On-screen list of keybinds that have a Mode
 	AutoScale           = true,           -- Shrink to fit small screens
 	-- Font             = "Builder Sans", -- Interface font: preset name, Enum.Font, Font object or asset ID
 	-- MonoFont         = "Roboto Mono",  -- Code font used for values, keys and the watermark
@@ -414,6 +416,22 @@ JumpSlider = MoveSec:AddSlider({
 			hum.JumpPower = v
 		end
 	end,
+})
+
+-- Keybinds with a Mode do something when pressed and appear in the keybind list
+MoveSec:AddKeybind({
+	Flag    = "move.fly_key",
+	Text    = "Fly",
+	Default = Enum.KeyCode.F,
+	Mode    = "Toggle",  -- press once for on, again for off
+	Pressed = function(on) print("[Ketamine] Fly:", on) end,
+})
+MoveSec:AddKeybind({
+	Flag    = "move.sprint_key",
+	Text    = "Sprint",
+	Default = Enum.KeyCode.LeftShift,
+	Mode    = "Hold",    -- on while held
+	Pressed = function(held) print("[Ketamine] Sprint:", held) end,
 })
 
 -- Slider values are lost when the character respawns; re-apply them

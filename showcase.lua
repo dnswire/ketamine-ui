@@ -4,7 +4,7 @@
     a preview video (OBS, or Roblox's built-in recorder) with no clicking.
 
     Tips for recording:
-      • Start recording, then execute this script. The tour lasts about 80 seconds.
+      • Start recording, then execute this script. The tour lasts about 95 seconds.
       • Move your mouse over the window now and then to show the cursor glow.
       • Set PACE above 1 to slow everything down, below 1 to speed it up.
       • Set LOOP = true to replay the tour until you close the window.
@@ -13,15 +13,17 @@
 local PACE = 1.0
 local LOOP = false
 
-local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
-local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
+-- Your access key (the loader checks it with the auth server before the library loads)
+getgenv().KETAMINE_KEY = getgenv().KETAMINE_KEY or "PASTE-YOUR-KEY-HERE"
+local LOADER_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
+local Ketamine = loadstring(game:HttpGet(LOADER_URL .. "?v=" .. tostring(os.time())))()
 
 local function versionNumber(v)
 	local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)")
 	return (tonumber(a) or 0) * 1e6 + (tonumber(b) or 0) * 1e3 + (tonumber(c) or 0)
 end
-if versionNumber(Ketamine.Version) < versionNumber("3.8.0") then
-	error("[Showcase] needs Ketamine v3.8.0 or newer, but v" .. tostring(Ketamine.Version) .. " loaded. Re-run in a minute (GitHub cache).", 0)
+if versionNumber(Ketamine.Version) < versionNumber("3.9.0") then
+	error("[Showcase] needs Ketamine v3.9.0 or newer, but v" .. tostring(Ketamine.Version) .. " loaded. Re-run in a minute (GitHub cache).", 0)
 end
 
 --============================================================================--
@@ -51,9 +53,10 @@ end
 --============================================================================--
 
 local Window = Ketamine:CreateWindow({
-	Title     = "Ketamine",
-	Watermark = true,
-	ToggleKey = Enum.KeyCode.K,
+	Title       = "Ketamine",
+	Watermark   = true,
+	KeybindList = true,
+	ToggleKey   = Enum.KeyCode.K,
 })
 
 local General    = Window:AddTab("General", "sliders")
@@ -81,7 +84,13 @@ local ApplyBtn = Aim:AddButton({
 local Targeting = General:AddSection("Targeting", "right")
 local Part = Targeting:AddDropdown({ Text = "Target part", Options = { "Head", "Torso", "Closest" }, Default = "Head" })
 local Filters = Targeting:AddDropdown({ Text = "Filters", Options = { "Players", "NPCs", "Visible only", "Team check" }, Default = { "Players" }, Multi = true })
-Targeting:AddKeybind({ Text = "Aim key", Default = Enum.KeyCode.E })
+local AimKey = Targeting:AddKeybind({ Text = "Aim key", Default = Enum.KeyCode.E, Mode = "Hold" })
+local FlyKey = Targeting:AddKeybind({ Text = "Fly", Default = Enum.KeyCode.F, Mode = "Toggle" })
+local Weapon = Targeting:AddDropdown({
+	Text    = "Weapon",
+	Options = { "Pistol", "Revolver", "SMG", "Rifle", "Carbine", "Shotgun", "Sniper", "Railgun", "Crossbow", "Knife", "Katana", "Grenade" },
+	Default = "Railgun",
+})
 Targeting:AddTextbox({ Text = "Profile", Placeholder = "Profile name...", Default = "legit_v2" })
 
 local Notes = General:AddSection("Notes", "right", { Collapsible = true })
@@ -174,6 +183,18 @@ local function tour()
 	Filters:Set({ "Players", "Visible only", "Team check" }); wait(0.8)
 	Filters:SetOpen(false); wait(0.5)
 
+	scene("Searchable dropdown")
+	Weapon:SetOpen(true); wait(0.9)
+	Weapon:SetSearch("ri"); wait(1.0)
+	Weapon:Set("Rifle"); wait(0.4)
+	Weapon:SetOpen(false); wait(0.5)
+
+	scene("Keybind list")
+	FlyKey:SetState(true); wait(0.8)
+	AimKey:SetState(true); wait(0.9)
+	AimKey:SetState(false); wait(0.5)
+	FlyKey:SetState(false); wait(0.6)
+
 	scene("Color swatch")
 	FovColor:Open(); wait(1.2)
 	FovColor:Set(Color3.fromRGB(244, 114, 182)); wait(0.6)
@@ -247,6 +268,12 @@ local function tour()
 	for _, f in ipairs({ "Gotham", "Ubuntu", "Nunito", "Builder Sans" }) do
 		FontPick:Set(f); wait(0.9)
 	end
+
+	scene("Resize")
+	animate(0, 1, 0.9, function(t) Window:SetSize(780 + 140 * t, 540 + 70 * t) end)
+	wait(0.8)
+	animate(1, 0, 0.9, function(t) Window:SetSize(780 + 140 * t, 540 + 70 * t) end)
+	wait(0.6)
 
 	scene("Open / close")
 	Window:SelectTab("General"); wait(0.8)

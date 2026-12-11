@@ -29,19 +29,22 @@ A self-contained UI library for **Roblox Luau**. One `loadstring` gives you a po
 8. [Saving settings (flags and configs)](#saving-settings-flags-and-configs)
 9. [3D ESP preview](#3d-esp-preview)
 10. [Mobile and small screens](#mobile-and-small-screens)
-11. [Troubleshooting](#troubleshooting)
-12. [API reference](#api-reference)
-13. [Changelog](#changelog)
+11. [Access keys](#access-keys)
+12. [Troubleshooting](#troubleshooting)
+13. [API reference](#api-reference)
+14. [Changelog](#changelog)
 
 ---
 
 ## Quick start
 
-Paste this into your executor and run it:
+Ketamine UI loads through a key loader: you need an access key from the owner. Paste this into your executor, put your key in, and run it:
 
 ```lua
+getgenv().KETAMINE_KEY = "KTM-your-key"
+
 local Ketamine = loadstring(game:HttpGet(
-	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
+	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
 ))()
 
 local Window = Ketamine:CreateWindow({ Title = "My Script" })
@@ -74,7 +77,7 @@ Window:Notify({ Title = "Loaded", Message = "Press K to hide or show the menu.",
 
 You'll see a short splash, then the window. Press **K** to hide and show it. Drag it by the top bar or the logo.
 
-For a script that uses every feature, see [`example.lua`](./example.lua). To record a preview video, run [`showcase.lua`](./showcase.lua): it builds a demo window and plays an ~80-second tour of the animations by itself (set `PACE` to slow it down, `LOOP` to repeat).
+For a script that uses every feature, see [`example.lua`](./example.lua). To record a preview video, run [`showcase.lua`](./showcase.lua): it builds a demo window and plays an ~95-second tour of the animations by itself (set `PACE` to slow it down, `LOOP` to repeat).
 
 ---
 
@@ -141,6 +144,8 @@ Every option is optional:
 | `AutoLoad` | none | Name of a saved config to apply on start |
 | `ConfigFolder` | `"KetamineConfigs"` | Folder for saved configs |
 | `SkipLoading` | `false` | Skip the splash screen |
+| `KeybindList` | `false` | On-screen list of keybinds that have a `Mode` |
+| `Resizable` | `true` | Drag the bottom-right corner to resize (minimum 640×420) |
 
 Running a script again automatically closes the previous window, so you never end up with two.
 
@@ -250,6 +255,8 @@ local Targets = Section:AddDropdown({
 })
 ```
 
+Lists with more than 8 options get a search box automatically (force it with `Searchable = true` or turn it off with `Searchable = false`); `:SetSearch(text)` fills it from code.
+
 Single dropdowns return a string; multi dropdowns return a list. Use `:SetOptions(newList)` to change the choices later, and `:SetOpen(true / false)` to open or close the list from code.
 
 ### Segmented control
@@ -290,6 +297,28 @@ end)
 ```
 
 To let users rebind the menu key itself, call `Window:SetToggleKey(keyCode)` from the callback.
+
+#### Keybind modes
+
+Give a keybind a `Mode` and it does something when pressed, with no extra input code:
+
+```lua
+local Fly = Section:AddKeybind({
+	Text    = "Fly",
+	Default = Enum.KeyCode.F,
+	Mode    = "Toggle",                -- "Toggle", "Hold" or "Always"
+	Pressed = function(on) print("Fly:", on) end,
+})
+
+print(Fly:GetState())   -- true while active
+Fly:SetState(false)     -- change it from code
+```
+
+* **Toggle:** each press flips it on or off.
+* **Hold:** on while the key is held.
+* **Always:** always on.
+
+Keys are ignored while typing in a text box. Turn on `KeybindList = true` in `CreateWindow` (or call `Window:SetKeybindList(true)`) for an on-screen list of these binds that lights up the active ones.
 
 ### Color picker
 
@@ -593,19 +622,36 @@ Your function runs every frame. If it errors, the library warns once in the cons
 
 ---
 
+## Access keys
+
+The library isn't loaded straight from GitHub. `loader.lua` sends your key to the Ketamine auth server, which returns the library only for a valid key:
+
+* **Set your key first:** `getgenv().KETAMINE_KEY = "KTM-..."`, then load `loader.lua`.
+* **Only the key is sent.** Nothing about you or your game is collected.
+* **Your executor needs a `request` function** (`request`, `http_request` or `syn.request`). `HttpGet` alone can't send the key.
+
+| Message | Meaning |
+| :--- | :--- |
+| `no access key` | `KETAMINE_KEY` isn't set |
+| `invalid or revoked key` | The key is wrong, or the owner revoked it |
+| `too many attempts` | Too many wrong keys from your connection; wait a minute |
+| `couldn't reach the auth server` | No connection to the server; try again later |
+
+**Discord-locked keys.** If your key is linked to a Discord account, the first load copies a verification link to your clipboard (and prints it in the console). Open it, sign in with the Discord account the key is linked to, and the UI loads. A token saved as `ketamine_trust.txt` in your executor's folder skips the check for 24 hours. If someone else has your key, they can't get past this step.
+
 ## Troubleshooting
 
 **The old UI still appears after an update.**
-GitHub and some executors cache downloads for a few minutes. Add a throwaway query to the URL so every run gets a fresh copy:
+GitHub and some executors cache downloads for a few minutes. Add a throwaway query to the loader URL so every run gets a fresh copy:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua?v=" .. os.time()))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua?v=" .. os.time()))()
 ```
 
 Check what loaded with `print(Ketamine.Version)`. `example.lua` already does both and stops with a clear message if the library is too old.
 
 **`invalid argument #1 to 'pairs' (table expected, got string)` in `CreateWindow`.**
-You passed `Theme = "Name"` to a library older than v3.3. Load the current `main` as shown above.
+You passed `Theme = "Name"` to a library older than v3.3. Load through the current loader as shown above.
 
 **Nothing appears and there's no error.**
 Make sure your script calls `Ketamine:CreateWindow(...)`, not only `loadstring`. Then wrap the setup to see any error:
@@ -632,7 +678,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
 | `Ketamine.Themes` | Table of named themes |
 | `Ketamine.Fonts` | Font presets; add your own by name |
-| `Ketamine.Version` | Version string, e.g. `"3.8.0"` |
+| `Ketamine.Version` | Version string, e.g. `"3.9.1"` |
 
 ### Window
 
@@ -643,6 +689,8 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `Toggle(state?)` | Shows or hides the window |
 | `SetToggleKey(keyCode)` | Changes the show/hide key |
 | `Notify(options)` | Shows a notification, returns `{ Dismiss }` |
+| `SetSize(width, height)` / `GetSize()` | Resize the window from code |
+| `SetKeybindList(true or false)` | Show or hide the keybind list |
 | `Dialog(options)` | Shows a dialog, returns `{ Close }` |
 | `SetWatermark(text or true/false)` | Show, rename or hide the watermark pill |
 | `SetFont(font)` / `SetMonoFont(font)` | Change the interface or code font live |
@@ -669,9 +717,9 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `AddSlider` | `Text`, `Min`, `Max`, `Default`, `Step`, `Suffix`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddButton` | `Text`, `Variant`, `Callback` | `SetText`, `Fire` |
 | `AddTextbox` | `Text`, `Placeholder`, `Default`, `Numeric`, `Flag`, `Callback` | `Get`, `Set` |
-| `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions`, `SetOpen` |
+| `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Searchable`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions`, `SetOpen`, `SetSearch` |
 | `AddSegmented` | `Text`, `Options`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
-| `AddKeybind` | `Text`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddKeybind` | `Text`, `Default`, `Mode`, `Pressed`, `Flag`, `Callback` | `Get`, `Set`, `GetState`, `SetState` |
 | `AddColorWheel` / `AddColorPicker` | `Text`, `Default`, `Expanded`, `Flag`, `Callback` | `Get`, `GetHex`, `Set` |
 | `AddLabel` | `Text`, `Color`, `RichText` | `Get`, `Set`, `AddColor` |
 | `AddParagraph` | `Title`, `Content` | `Get`, `Set(title, content)` |
@@ -686,6 +734,15 @@ All widgets also accept `Tooltip`.
 ---
 
 ## Changelog
+
+**v3.9.1**
+* **Key loader:** `loader.lua` loads the library through an auth server that only serves valid access keys.
+* **Attribution:** hidden built-in credit (`Ketamine.Credit`).
+
+**v3.9.0**
+* **Animations:** button click ripple, toggle knob stretch, an accent pill that glides between sidebar tabs, a slider value bubble, dropdown items that cascade in.
+* **Keybind modes:** `Mode = "Toggle" | "Hold" | "Always"` with `Pressed(state)`, plus an on-screen keybind list (`KeybindList = true`).
+* **Searchable dropdowns** (automatic above 8 options) and a **resizable window** (`SetSize`, corner grip).
 
 **v3.8.0**
 * **Showcase:** `showcase.lua` plays a self-running tour for recording preview videos.
@@ -724,4 +781,4 @@ All widgets also accept `Tooltip`.
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](./LICENSE). You're free to use and modify Ketamine UI. If you build on it or ship a rebranded version, keep the copyright notice and the library's built-in credit (`Ketamine.Credit`).
