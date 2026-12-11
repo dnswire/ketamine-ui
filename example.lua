@@ -160,6 +160,45 @@ ConfigSection:AddKeybind({
 	end,
 })
 
+-- Notifications demo: every toast type, plus a pinned toast you dismiss from code
+local NotifySection = GeneralTab:AddSection("Notifications", "right")
+
+NotifySection:AddButton({
+	Text     = "Preview All Types",
+	Variant  = "secondary",
+	Callback = function()
+		local samples = {
+			{ Type = "accent",  Title = "Heads up",       Message = "Accent toasts are for neutral info." },
+			{ Type = "success", Title = "Config saved",   Message = "Profile written to KetamineConfigs." },
+			{ Type = "warning", Title = "Low FPS",        Message = "ESP preview pauses while the window is hidden." },
+			{ Type = "danger",  Title = "Import failed",  Message = "Invalid config JSON. Check the clipboard and try again." },
+		}
+		for i, toast in ipairs(samples) do
+			task.delay((i - 1) * 0.35, function() Window:Notify(toast) end)
+		end
+	end,
+})
+
+local PinnedToast
+NotifySection:AddCheckbox({
+	Text        = "Pinned Toast",
+	Description = "Stays until unchecked (uses the Dismiss handle)",
+	Default     = false,
+	Callback    = function(on)
+		if on then
+			PinnedToast = Window:Notify({
+				Title    = "Pinned",
+				Message  = "Uncheck the box or click this toast to close it.",
+				Duration = 3600,
+				Type     = "accent",
+			})
+		elseif PinnedToast then
+			PinnedToast.Dismiss()
+			PinnedToast = nil
+		end
+	end,
+})
+
 --============================================================================--
 --  4. Visuals Tab — Live 3D LocalPlayer Avatar ESP Preview + Custom ESP Hook
 --============================================================================--
@@ -415,7 +454,7 @@ GlassSec:AddCheckbox({
 		Window:SetLiquidGlass(state)
 		Window:Notify({
 			Title   = "Material Updated",
-			Message = state and "Liquid Glass mode enabled." or "Solid Monochrome Obsidian enabled.",
+			Message = state and "Liquid Glass mode enabled." or "Solid obsidian surfaces enabled.",
 		})
 	end,
 })
