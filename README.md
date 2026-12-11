@@ -25,6 +25,7 @@ A self-contained UI library for **Roblox Luau**. One `loadstring` gives you a po
 5. [Widgets](#widgets)
 6. [Notifications, dialogs and tooltips](#notifications-dialogs-and-tooltips)
 7. [Themes and appearance](#themes-and-appearance)
+   * [Fonts](#fonts)
 8. [Saving settings (flags and configs)](#saving-settings-flags-and-configs)
 9. [3D ESP preview](#3d-esp-preview)
 10. [Mobile and small screens](#mobile-and-small-screens)
@@ -126,6 +127,8 @@ Every option is optional:
 | `ToggleKey` | `Enum.KeyCode.K` | Key that hides and shows the window (ignored while typing in a text box) |
 | `Theme` | `"Obsidian"` | `"Obsidian"`, `"Midnight"`, `"Graphite"`, or a table of colors (see [Themes](#themes-and-appearance)) |
 | `Accent` | theme's accent | A `Color3` to override only the accent color |
+| `Font` | `"Builder Sans"` | Interface font (see [Fonts](#fonts)) |
+| `MonoFont` | `"Roboto Mono"` | Code font for numbers, keybinds and the watermark |
 | `LiquidGlass` | `false` | Frosted, translucent surfaces |
 | `CursorGlow` | `true` | Soft light that follows the mouse over the window |
 | `CursorGlowColor` | accent | Glow color when not synced to the accent |
@@ -427,6 +430,42 @@ Ketamine:CreateWindow({ Theme = "Rose" })
 
 Themes apply when the window is created. To change a theme, close the window and create it again.
 
+### Fonts
+
+Ketamine uses two fonts: an **interface font** for labels and buttons, and a **code font** (monospace) for numbers, keybinds and the watermark. Set them when creating the window, or change them live:
+
+```lua
+local Window = Ketamine:CreateWindow({
+	Font     = "Ubuntu",       -- interface font
+	MonoFont = "Inconsolata",  -- code font
+})
+
+Window:SetFont("Gotham")           -- every label switches immediately
+Window:SetMonoFont("Roboto Mono")
+```
+
+**Built-in presets** (always available):
+* **Interface:** `Builder Sans` (default), `Gotham`, `Source Sans`, `Roboto`, `Ubuntu`, `Nunito`, `Arimo`, `Titillium Web`, `Josefin Sans`, `Jura`, `Michroma`
+* **Code:** `Roboto Mono` (default), `Inconsolata`
+
+You can also pass any `Enum.Font` (`Enum.Font.Code`), a `Font` object (`Font.new(...)`), or a font asset ID.
+
+#### Coding fonts like JetBrains Mono or Fira Code
+
+Roblox can only draw fonts that Roblox hosts: its built-in fonts, plus fonts in the [Creator Store font library](https://create.roblox.com/store/fonts). It can't load a `.ttf` file from the internet. If a font you want is in the Creator Store:
+
+1. Open its page on create.roblox.com. The long number in the address bar is its asset ID.
+2. Use that number directly, or register a friendly name once:
+
+```lua
+Ketamine.Fonts["JetBrains Mono"] = 1234567890  -- replace with the real asset ID
+
+local Window = Ketamine:CreateWindow({ MonoFont = "JetBrains Mono" })
+-- or later: Window:SetMonoFont("JetBrains Mono")
+```
+
+`SetFont` and `SetMonoFont` return `false` and leave the font unchanged if they don't recognize the name. If an asset ID doesn't point to a font, Roblox shows its fallback font instead.
+
 ### Changing the look while running
 
 | Call | Effect |
@@ -443,6 +482,8 @@ Themes apply when the window is created. To change a theme, close the window and
 | `Window:SetCursorGlowIntensity(number)` | Glow brightness |
 | `Window:SetCursorGlowSpeed(number)` | Glow follow speed |
 | `Window:SetWatermark(text or true/false)` | Show, rename or hide the watermark |
+| `Window:SetFont(font)` | Interface font, live |
+| `Window:SetMonoFont(font)` | Code font, live |
 
 ---
 
@@ -568,7 +609,8 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | :--- | :--- |
 | `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
 | `Ketamine.Themes` | Table of named themes |
-| `Ketamine.Version` | Version string, e.g. `"3.3.0"` |
+| `Ketamine.Fonts` | Font presets; add your own by name |
+| `Ketamine.Version` | Version string, e.g. `"3.4.0"` |
 
 ### Window
 
@@ -581,6 +623,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `Notify(options)` | Shows a notification, returns `{ Dismiss }` |
 | `Dialog(options)` | Shows a dialog, returns `{ Close }` |
 | `SetWatermark(text or true/false)` | Show, rename or hide the watermark pill |
+| `SetFont(font)` / `SetMonoFont(font)` | Change the interface or code font live |
 | `GetFlag(name)` / `SetFlag(name, value)` | Read or change a flagged widget |
 | `SaveConfig(name)` / `LoadConfig(name)` / `ListConfigs()` | Config profiles |
 | `ExportConfig()` / `ImportConfig(json)` | Configs as JSON |
@@ -619,6 +662,9 @@ All widgets also accept `Tooltip`.
 ---
 
 ## Changelog
+
+**v3.4.0**
+* **Fonts:** `Font` and `MonoFont` options, live `SetFont` / `SetMonoFont`, built-in presets (including Roboto Mono and Inconsolata), and Creator Store fonts by asset ID through `Ketamine.Fonts`.
 
 **v3.3.0**
 * **New widgets:** Label, Paragraph, Divider, Progress Bar, Segmented control; collapsible sections; tooltips on everything.

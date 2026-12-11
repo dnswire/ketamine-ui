@@ -1,5 +1,5 @@
 --[[
-    Ketamine UI Framework v3.3.0 — Full Feature Example
+    Ketamine UI Framework v3.4.0 — Full Feature Example
     Loads the library from github.com/dnswire/ketamine-ui (main branch).
 --]]
 
@@ -8,9 +8,9 @@
 local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
 local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
 
--- This example uses v3.3 APIs (Theme names, dialogs, tooltips...). Fail loudly
+-- This example uses v3.4 APIs (fonts, Theme names, dialogs, tooltips...). Fail loudly
 -- with a clear message instead of a cryptic error if an older library loads.
-local REQUIRED_VERSION = "3.3.0"
+local REQUIRED_VERSION = "3.4.0"
 local function versionNumber(v)
 	local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)")
 	return (tonumber(a) or 0) * 1e6 + (tonumber(b) or 0) * 1e3 + (tonumber(c) or 0)
@@ -44,6 +44,8 @@ local Window = Ketamine:CreateWindow({
 	-- Accent           = Color3.fromRGB(167, 139, 250), -- optional accent override
 	Watermark           = true,           -- Top-right title · fps · clock pill
 	AutoScale           = true,           -- Shrink to fit small screens
+	-- Font             = "Builder Sans", -- Interface font: preset name, Enum.Font, Font object or asset ID
+	-- MonoFont         = "Roboto Mono",  -- Code font used for values, keys and the watermark
 	-- MobileButton     = true,           -- Floating toggle (auto on touch-only devices)
 	-- AutoLoad         = "default",      -- Load a saved profile on start
 })
@@ -418,6 +420,39 @@ PaletteSec:AddColorWheel({
 	Default  = Window.Theme.Accent,
 	Expanded = true,
 	Callback = function(col) Window:SetAccent(col) end,
+})
+
+local FontSec = AppearanceTab:AddSection("Fonts", "right", { Collapsible = true })
+FontSec:AddDropdown({
+	Flag     = "ui.font",
+	Text     = "Interface font",
+	Options  = { "Builder Sans", "Gotham", "Source Sans", "Roboto", "Ubuntu", "Nunito", "Arimo", "Titillium Web", "Josefin Sans", "Jura", "Michroma" },
+	Default  = "Builder Sans",
+	Tooltip  = "Window:SetFont(name) swaps every interface label live",
+	Callback = function(name) Window:SetFont(name) end,
+})
+FontSec:AddDropdown({
+	Flag     = "ui.mono_font",
+	Text     = "Code font",
+	Options  = { "Roboto Mono", "Inconsolata" },
+	Default  = "Roboto Mono",
+	Tooltip  = "Used for numbers, keybinds and the watermark",
+	Callback = function(name) Window:SetMonoFont(name) end,
+})
+FontSec:AddTextbox({
+	Text        = "Creator Store font ID",
+	Placeholder = "e.g. JetBrains Mono's asset ID",
+	Numeric     = true,
+	Tooltip     = "Paste a font's asset ID from create.roblox.com/store/fonts",
+	Callback    = function(id)
+		if id == "" then return end
+		local ok = Window:SetMonoFont(tonumber(id))
+		Window:Notify({
+			Title   = ok and "Code font applied" or "Font not applied",
+			Message = ok and ("Using font asset " .. id .. ".") or "That doesn't look like a font asset ID.",
+			Type    = ok and "success" or "danger",
+		})
+	end,
 })
 
 local GlowSec = AppearanceTab:AddSection("Cursor Glow", "left")

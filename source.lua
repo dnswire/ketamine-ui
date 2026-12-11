@@ -1,5 +1,5 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.3.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.4.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
@@ -28,7 +28,7 @@ local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.3.0",
+	Version = "3.4.0",
 	Author  = "Ketamine UI",
 }
 
@@ -188,11 +188,86 @@ local function resolveKeyCode(name)
 	return nil
 end
 
+--============================================================================--
+--  Fonts: Enum.Font, Font objects, preset names and Creator Store asset IDs
+--============================================================================--
+
+-- Presets map a friendly name to anything resolveFontFamily understands.
+-- Every entry here is a Roblox built-in font, so it always loads.
+Ketamine.Fonts = {
+	-- Interface (sans-serif)
+	["Builder Sans"]  = Enum.Font.BuilderSans,
+	["Gotham"]        = Enum.Font.Gotham,
+	["Source Sans"]   = Enum.Font.SourceSans,
+	["Roboto"]        = Enum.Font.Roboto,
+	["Ubuntu"]        = Enum.Font.Ubuntu,
+	["Nunito"]        = Enum.Font.Nunito,
+	["Arimo"]         = Enum.Font.Arimo,
+	["Titillium Web"] = Enum.Font.TitilliumWeb,
+	["Josefin Sans"]  = Enum.Font.JosefinSans,
+	["Jura"]          = Enum.Font.Jura,
+	["Michroma"]      = Enum.Font.Michroma,
+	-- Monospace (code)
+	["Roboto Mono"]   = Enum.Font.RobotoMono,
+	["Inconsolata"]   = Enum.Font.Code,
+	-- Add Creator Store fonts by asset ID, e.g.:
+	-- Ketamine.Fonts["JetBrains Mono"] = 1234567890
+}
+
+-- Resolve a font spec to a FontFace family string (or nil if unknown)
+local function resolveFontFamily(spec, depth)
+	depth = depth or 0
+	if depth > 4 or spec == nil then return nil end
+	local kind = typeof(spec)
+	if kind == "Font" then return spec.Family end
+	if kind == "EnumItem" then
+		local ok, f = pcall(Font.fromEnum, spec)
+		return ok and f and f.Family or nil
+	end
+	if kind == "number" then return "rbxassetid://" .. tostring(math.floor(tonumber(spec) or 0)) end
+	if kind == "string" then
+		if Ketamine.Fonts[spec] ~= nil and Ketamine.Fonts[spec] ~= spec then
+			return resolveFontFamily(Ketamine.Fonts[spec], depth + 1)
+		end
+		if spec:match("^rbxassetid://%d+$") or spec:match("^rbxasset://") then return spec end
+		if spec:match("^%d+$") then return "rbxassetid://" .. spec end
+		local ok, item = pcall(function() return Enum.Font[spec] end)
+		if ok and item then return resolveFontFamily(item, depth + 1) end
+	end
+	return nil
+end
+
+local function toFontFace(spec, weight)
+	if typeof(spec) == "Font" and not weight then return spec end
+	if typeof(spec) == "EnumItem" and not weight then
+		local ok, f = pcall(Font.fromEnum, spec)
+		if ok and f then return f end
+	end
+	local family = resolveFontFamily(spec)
+	if not family then return nil end
+	return Font.new(family, weight or Enum.FontWeight.Regular)
+end
+
+-- TextService:GetTextSize only takes Enum.Font; approximate custom fonts
+local function measureFont(f, mono)
+	if typeof(f) == "EnumItem" then return f end
+	return mono and Enum.Font.RobotoMono or Enum.Font.BuilderSans
+end
+
+-- Set a font on a text object whether it is an Enum.Font or a Font object
+local function setFont(inst, f)
+	if typeof(f) == "Font" then inst.FontFace = f else inst.Font = f end
+end
+
 local function create(className, props, parent)
 	local inst = Instance.new(className)
 	if props then
 		for k, v in pairs(props) do
-			inst[k] = v
+			if k == "Font" and typeof(v) == "Font" then
+				inst.FontFace = v
+			else
+				inst[k] = v
+			end
 		end
 	end
 	if parent then
@@ -582,6 +657,21 @@ function Ketamine:CreateWindow(opts)
 	if typeof(opts.Accent) == "Color3" then
 		T.Accent = opts.Accent
 		T.AccentDeep = darkenColor(opts.Accent, 0.78)
+	end
+	-- Font = interface family, MonoFont = code family (preset name, Enum.Font, Font or asset ID)
+	if opts.Font ~= nil then
+		local r = toFontFace(opts.Font, Enum.FontWeight.Regular)
+		if r then
+			T.FontRegular  = r
+			T.FontMedium   = toFontFace(opts.Font, Enum.FontWeight.Medium)
+			T.FontSemiBold = toFontFace(opts.Font, Enum.FontWeight.Bold)
+		else
+			warn("[Ketamine] Unknown Font '" .. tostring(opts.Font) .. "', using the default")
+		end
+	end
+	if opts.MonoFont ~= nil then
+		local m = toFontFace(opts.MonoFont, Enum.FontWeight.Regular)
+		if m then T.FontMono = m else warn("[Ketamine] Unknown MonoFont '" .. tostring(opts.MonoFont) .. "', using the default") end
 	end
 
 	local gui = create("ScreenGui", {
@@ -1716,7 +1806,7 @@ function WindowMT:Notify(opts)
 	local msgH = 0
 	if message ~= "" then
 		local ok, size = pcall(function()
-			return TextService:GetTextSize(message, 12, T.FontRegular, Vector2.new(textW, 1000))
+			return TextService:GetTextSize(message, 12, measureFont(T.FontRegular), Vector2.new(textW, 1000))
 		end)
 		msgH = math.clamp(ok and size.Y or 16, 16, 32)
 	end
@@ -2026,7 +2116,7 @@ function WindowMT:AddTab(name, iconName)
 
 		icon:SetColor(T.TextMuted:Lerp(T.Accent, tab._activeT):Lerp(T.TextPrimary, tab._hoverT * (1 - tab._activeT) * 0.5))
 		label.TextColor3 = T.TextSecondary:Lerp(T.TextPrimary, math.max(tab._activeT, tab._hoverT * 0.6))
-		label.Font = isAct and T.FontSemiBold or T.FontMedium
+		setFont(label, isAct and T.FontSemiBold or T.FontMedium)
 	end
 
 	if not self._activeTab then activate(false) end
@@ -2830,7 +2920,7 @@ function SectionMT:AddKeybind(opts)
 	local function fitChip(text)
 		chip.Text = text
 		local ok, size = pcall(function()
-			return TextService:GetTextSize(text, 11, T.FontMono, Vector2.new(400, 22))
+			return TextService:GetTextSize(text, 11, measureFont(T.FontMono, true), Vector2.new(400, 22))
 		end)
 		chipTarget = math.max(26, math.ceil(ok and size.X or #text * 7) + 16)
 	end
@@ -4254,6 +4344,46 @@ function WindowMT:ListConfigs()
 	return self.ConfigFS:List()
 end
 
+-- Swap every text object using one font family to another, keeping weight/style
+function WindowMT:_swapFontFamily(oldFamily, newFamily)
+	if not (self._gui and oldFamily and newFamily) or oldFamily == newFamily then return end
+	for _, d in ipairs(self._gui:GetDescendants()) do
+		if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+			local ok, ff = pcall(function() return d.FontFace end)
+			if ok and ff and ff.Family == oldFamily then
+				d.FontFace = Font.new(newFamily, ff.Weight, ff.Style)
+			end
+		end
+	end
+end
+
+local function familyOf(f)
+	if typeof(f) == "Font" then return f.Family end
+	return resolveFontFamily(f)
+end
+
+function WindowMT:SetFont(spec)
+	local family = resolveFontFamily(spec)
+	if not family then return false end
+	local T = self.Theme
+	local old = familyOf(T.FontRegular)
+	T.FontRegular  = Font.new(family, Enum.FontWeight.Regular)
+	T.FontMedium   = Font.new(family, Enum.FontWeight.Medium)
+	T.FontSemiBold = Font.new(family, Enum.FontWeight.Bold)
+	self:_swapFontFamily(old, family)
+	return true
+end
+
+function WindowMT:SetMonoFont(spec)
+	local family = resolveFontFamily(spec)
+	if not family then return false end
+	local T = self.Theme
+	local old = familyOf(T.FontMono)
+	T.FontMono = Font.new(family, Enum.FontWeight.Regular)
+	self:_swapFontFamily(old, family)
+	return true
+end
+
 function WindowMT:SelectTab(nameOrIndex)
 	for i, tab in ipairs(self._tabs) do
 		if tab.Name == nameOrIndex or i == nameOrIndex then
@@ -4353,7 +4483,7 @@ function WindowMT:Dialog(opts)
 	local contentH = 0
 	if content ~= "" then
 		local ok, size = pcall(function()
-			return TextService:GetTextSize(content, 13, T.FontRegular, Vector2.new(W - 40, 1000))
+			return TextService:GetTextSize(content, 13, measureFont(T.FontRegular), Vector2.new(W - 40, 1000))
 		end)
 		contentH = math.ceil(ok and size.Y or 18) + 2
 	end
@@ -4441,7 +4571,7 @@ function WindowMT:Dialog(opts)
 	for i = #buttons, 1, -1 do
 		local spec = buttons[i]
 		local text = tostring(spec.Text or "OK")
-		local okW, tw = pcall(function() return TextService:GetTextSize(text, 13, T.FontSemiBold, Vector2.new(400, 40)).X end)
+		local okW, tw = pcall(function() return TextService:GetTextSize(text, 13, measureFont(T.FontSemiBold), Vector2.new(400, 40)).X end)
 		local bw = math.max(84, math.ceil((okW and tw or #text * 7)) + 28)
 		x -= bw
 		local variant = spec.Variant or (i == #buttons and "primary" or "secondary")
@@ -4711,7 +4841,7 @@ function SectionMT:AddDivider(text)
 	}, self._holder)
 	if text and text ~= "" then
 		local caption = tostring(text)
-		local ok, size = pcall(function() return TextService:GetTextSize(caption, 11, T.FontSemiBold, Vector2.new(400, 20)) end)
+		local ok, size = pcall(function() return TextService:GetTextSize(caption, 11, measureFont(T.FontSemiBold), Vector2.new(400, 20)) end)
 		local tw = ok and size.X or #caption * 6
 		local gap = math.ceil(tw / 2) + 10
 		create("TextLabel", {
@@ -4926,7 +5056,7 @@ function SectionMT:AddSegmented(opts)
 		for i, b in ipairs(labels) do
 			local k = math.clamp(1 - math.abs(shownIdx - i), 0, 1)
 			b.TextColor3 = T.TextSecondary:Lerp(T.TextPrimary, k)
-			b.Font = (i == idx) and T.FontSemiBold or T.FontMedium
+			setFont(b, (i == idx) and T.FontSemiBold or T.FontMedium)
 		end
 		return false
 	end
