@@ -1,5 +1,5 @@
 --[[
-    Ketamine UI Framework v3.2.0 — Full Feature Example
+    Ketamine UI Framework v3.3.0 — Full Feature Example
     Loads the library from github.com/dnswire/ketamine-ui (main branch).
 --]]
 
@@ -24,6 +24,12 @@ local Window = Ketamine:CreateWindow({
 	CursorGlowColor     = Color3.fromRGB(94, 234, 212), -- matches the Custom Glow Color wheel default
 	ConfigFolder        = "KetamineConfigs",
 	SkipLoading         = false,          -- Set true to skip the molecule splash
+	Theme               = "Obsidian",     -- "Obsidian" | "Midnight" | "Graphite" | { ...overrides }
+	-- Accent           = Color3.fromRGB(167, 139, 250), -- optional accent override
+	Watermark           = true,           -- Top-right title · fps · clock pill
+	AutoScale           = true,           -- Shrink to fit small screens
+	-- MobileButton     = true,           -- Floating toggle (auto on touch-only devices)
+	-- AutoLoad         = "default",      -- Load a saved profile on start
 })
 
 --============================================================================--
@@ -34,6 +40,7 @@ local GeneralTab    = Window:AddTab("General", "sliders")
 local VisualsTab    = Window:AddTab("Visuals", "eye")
 local MovementTab   = Window:AddTab("Movement", "zap")
 local AppearanceTab = Window:AddTab("Appearance", "palette")
+local ExtrasTab     = Window:AddTab("Extras", "terminal")
 local ConfigsTab    = Window:AddTab("Configs", "folder")
 
 --============================================================================--
@@ -61,6 +68,7 @@ local SilentToggle = CoreControls:AddCheckbox({
 })
 
 local SmoothSlider = CoreControls:AddSlider({
+	Tooltip  = "How quickly values ease toward their target",
 	Flag     = "core.smoothness",
 	Text     = "Smoothness",
 	Min      = 0.25,
@@ -488,19 +496,102 @@ GlassSec:AddSlider({
 GlassSec:AddButton({
 	Text     = "Unload Interface",
 	Variant  = "danger",
+	Tooltip  = "Asks for confirmation first",
 	Callback = function()
-		RespawnConn:Disconnect()
-		local hum = getHumanoid()
-		if hum then
-			hum.WalkSpeed = 16
-			hum.JumpPower = 50
-		end
-		Window:Destroy()
+		Window:Dialog({
+			Title   = "Unload Ketamine?",
+			Content = "This closes the interface and restores your WalkSpeed and JumpPower.",
+			Buttons = {
+				{ Text = "Cancel" },
+				{
+					Text     = "Unload",
+					Variant  = "danger",
+					Callback = function()
+						RespawnConn:Disconnect()
+						local hum = getHumanoid()
+						if hum then
+							hum.WalkSpeed = 16
+							hum.JumpPower = 50
+						end
+						Window:Destroy()
+					end,
+				},
+			},
+		})
 	end,
 })
 
 --============================================================================--
---  7. Configs Tab — Built-In Profile & JSON Manager
+--  7. Extras Tab — v3.3 widgets, dialogs, tooltips & flag API
+--============================================================================--
+
+local InfoSec = ExtrasTab:AddSection("Information", "left", { Collapsible = true })
+InfoSec:AddParagraph({
+	Title   = "Ketamine UI v" .. Ketamine.Version,
+	Content = "Every widget supports Tooltip = \"...\". Sections can be collapsible. Hover the controls below to see tooltips.",
+})
+local StatusLabel = InfoSec:AddLabel("Status: idle")
+InfoSec:AddDivider("Progress")
+
+local Download = InfoSec:AddProgressBar({ Text = "Simulated download", Default = 0, Tooltip = "Animated fill with a moving sheen" })
+InfoSec:AddButton({
+	Text     = "Run Download",
+	Variant  = "primary",
+	Callback = function()
+		StatusLabel:Set("Status: downloading...")
+		task.spawn(function()
+			for p = 0, 100, 4 do
+				Download:Set(p)
+				task.wait(0.05)
+			end
+			StatusLabel:Set("Status: done")
+			Window:Notify({ Title = "Download complete", Message = "100% of the simulated file received.", Type = "success" })
+		end)
+	end,
+})
+
+local ModeSec = ExtrasTab:AddSection("Modes & Flags", "right")
+local AimMode = ModeSec:AddSegmented({
+	Flag     = "extras.mode",
+	Text     = "Aim Mode",
+	Options  = { "Legit", "Rage", "Off" },
+	Default  = "Legit",
+	Tooltip  = "Segmented control with a sliding indicator",
+	Callback = function(v) print("[Ketamine] Aim mode:", v) end,
+})
+ModeSec:AddDivider()
+ModeSec:AddButton({
+	Text     = "Read Flags",
+	Variant  = "secondary",
+	Callback = function()
+		Window:Notify({
+			Title   = "Flags",
+			Message = string.format("Mode = %s · ESP = %s", tostring(Window:GetFlag("extras.mode")), tostring(Window:GetFlag("esp.enabled"))),
+		})
+	end,
+})
+ModeSec:AddButton({
+	Text     = "Set Mode via Flag",
+	Variant  = "secondary",
+	Callback = function() Window:SetFlag("extras.mode", "Rage") end,
+})
+ModeSec:AddButton({
+	Text     = "Confirm Dialog",
+	Variant  = "secondary",
+	Callback = function()
+		Window:Dialog({
+			Title   = "Reset aim mode?",
+			Content = "Sets the segmented control back to Legit.",
+			Buttons = {
+				{ Text = "Cancel" },
+				{ Text = "Reset", Variant = "primary", Callback = function() AimMode:Set("Legit") end },
+			},
+		})
+	end,
+})
+
+--============================================================================--
+--  8. Configs Tab — Built-In Profile & JSON Manager
 --============================================================================--
 
 Window:BuildConfigTab(ConfigsTab)

@@ -1,5 +1,5 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.2.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.3.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
@@ -28,7 +28,7 @@ local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.2.0",
+	Version = "3.3.0",
 	Author  = "Ketamine UI",
 }
 
@@ -74,7 +74,26 @@ Ketamine.DefaultTheme = {
 	AnimSpeed     = 14,
 }
 
--- Preset palette (Monochrome Platinum is default #1)
+-- Built-in base themes: pass Theme = "Midnight" (or a table of overrides) to CreateWindow
+Ketamine.Themes = {
+	Obsidian = {},
+	Midnight = {
+		Shell = Color3.fromRGB(9, 11, 18),    Sidebar = Color3.fromRGB(12, 15, 24),   Card = Color3.fromRGB(16, 20, 31),
+		Input = Color3.fromRGB(8, 10, 16),    Elevated = Color3.fromRGB(24, 29, 44),  Hover = Color3.fromRGB(32, 39, 58),
+		NavActive = Color3.fromRGB(21, 26, 40),
+		BorderSubtle = Color3.fromRGB(30, 36, 54), BorderDefault = Color3.fromRGB(43, 51, 74), NavBorder = Color3.fromRGB(52, 62, 90),
+		Accent = Color3.fromRGB(96, 165, 250),
+	},
+	Graphite = {
+		Shell = Color3.fromRGB(22, 22, 25),   Sidebar = Color3.fromRGB(27, 27, 31),   Card = Color3.fromRGB(33, 33, 38),
+		Input = Color3.fromRGB(19, 19, 22),   Elevated = Color3.fromRGB(43, 43, 49),  Hover = Color3.fromRGB(53, 53, 60),
+		NavActive = Color3.fromRGB(40, 40, 46),
+		BorderSubtle = Color3.fromRGB(47, 47, 54), BorderDefault = Color3.fromRGB(62, 62, 71), NavBorder = Color3.fromRGB(72, 72, 82),
+		Accent = Color3.fromRGB(251, 191, 36),
+	},
+}
+
+-- Preset palette (Clinical Mint is default #1)
 local ACCENT_PRESETS = {
 	Color3.fromRGB(94, 234, 212),  -- Clinical Mint (Default)
 	Color3.fromRGB(238, 238, 242), -- Monochrome Platinum
@@ -564,8 +583,19 @@ function Ketamine:CreateWindow(opts)
 	end
 	local T = {}
 	for k, v in pairs(self.DefaultTheme) do T[k] = v end
-	if opts.Theme then
-		for k, v in pairs(opts.Theme) do T[k] = v end
+	local themeOverrides = opts.Theme
+	if type(themeOverrides) == "string" then
+		themeOverrides = self.Themes[themeOverrides] or {}
+	end
+	if type(themeOverrides) == "table" then
+		for k, v in pairs(themeOverrides) do T[k] = v end
+		if themeOverrides.Accent and not themeOverrides.AccentDeep then
+			T.AccentDeep = darkenColor(T.Accent, 0.78)
+		end
+	end
+	if typeof(opts.Accent) == "Color3" then
+		T.Accent = opts.Accent
+		T.AccentDeep = darkenColor(opts.Accent, 0.78)
 	end
 
 	local gui = create("ScreenGui", {
@@ -605,6 +635,8 @@ function Ketamine:CreateWindow(opts)
 		_loadingDone    = opts.SkipLoading == true,
 		_destroyed      = false,
 		_listeningKey   = false,
+		_autoLoad       = opts.AutoLoad,
+		_userScale      = false,
 	}, WindowMT)
 
 	function win:_onAccent(fn)
@@ -673,7 +705,8 @@ function Ketamine:CreateWindow(opts)
 	end
 
 	function win:SetScale(s)
-		self.Scale = math.clamp(tonumber(s) or 1, 0.75, 1.30)
+		self._userScale = true
+		self.Scale = math.clamp(tonumber(s) or 1, 0.5, 1.30)
 	end
 
 	function win:SetBackdropOpacity(alpha)
@@ -1260,6 +1293,23 @@ function Ketamine:CreateWindow(opts)
 	}, main)
 	win._body = body
 
+	-- Auto-fit small screens (phones, tablets, tiny windows) unless the user picked a scale
+	if opts.AutoScale ~= false then
+		local function fitToViewport()
+			if win._userScale or win._destroyed then return end
+			local cam = workspace.CurrentCamera
+			if not cam then return end
+			local vp = cam.ViewportSize
+			if vp.X < 10 or vp.Y < 10 then return end
+			local fit = math.min(1, (vp.X - 24) / winW, (vp.Y - 24) / winH)
+			win.Scale = math.clamp(fit, 0.5, 1)
+		end
+		fitToViewport()
+		if workspace.CurrentCamera then
+			win._conns[#win._conns + 1] = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToViewport)
+		end
+	end
+
 	-- Faint skeletal-formula watermark bleeding off the bottom-right corner
 	local watermark = buildKetamineLogo(body, 300, 232, T.Accent, 1.4, "header", 1)
 	watermark.Container.Name = "Watermark"
@@ -1469,6 +1519,17 @@ function Ketamine:CreateWindow(opts)
 			return
 		end
 
+		-- Auto-load a saved profile once the user's script has finished building widgets
+		if win._autoLoad then
+			local name = win._autoLoad
+			win._autoLoad = nil
+			task.spawn(function()
+				if win:LoadConfig(name) then
+					win:Notify({ Title = "Config loaded", Message = "Applied profile '" .. tostring(name) .. "'.", Type = "success" })
+				end
+			end)
+		end
+
 		-- 2. Native 2x Retina Fade + Glide Open/Close (ZERO CanvasGroup pixelation, ZERO UIScale reflow!)
 		local prevProg = win._openProg
 		if win.SmoothMotion then
@@ -1558,6 +1619,12 @@ function Ketamine:CreateWindow(opts)
 			applyFadeSnapshot(fadeSnap, eased)
 		end
 	end)
+
+	if opts.Watermark then win:SetWatermark(opts.Watermark) end
+	local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	if opts.MobileButton == true or (opts.MobileButton ~= false and touchOnly) then
+		win:_buildMobileButton()
+	end
 
 	if _G then _G._KetamineActiveWindow = win end
 	return win
@@ -1906,24 +1973,57 @@ function WindowMT:AddTab(name, iconName)
 		_hover    = false,
 		_hoverT   = 0,
 		_activeT  = 0,
+		_enterT   = 1,
 	}
+
+	-- Brief veil that lifts as a page enters (fake group fade without CanvasGroup blur)
+	local pageVeil = create("Frame", {
+		Name = "PageVeil",
+		BackgroundColor3 = T.Shell,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 60,
+	}, page)
 
 	self._tabs[#self._tabs + 1] = tab
 
-	local function activate()
+	local function activate(animated)
+		if self._activeTab == tab then return end
 		self._activeTab = tab
 		self._pageTitle.Text = name
 		for _, t in ipairs(self._tabs) do
 			t._page.Visible = (t == tab)
 		end
+		tab._enterT = (animated and self.SmoothMotion) and 0 or 1
 	end
+	tab.Select = function() activate(true) end
 
 	rowBtn.MouseEnter:Connect(function() tab._hover = true end)
 	rowBtn.MouseLeave:Connect(function() tab._hover = false end)
-	rowBtn.MouseButton1Click:Connect(activate)
+	rowBtn.MouseButton1Click:Connect(function() activate(true) end)
 
-	self._animators[#self._animators + 1] = function(dt)
+	local leftCol, rightCol = tab._cols.left, tab._cols.right
+	self._animators[#self._animators + 1] = function(dt, realDt)
 		local isAct = (self._activeTab == tab)
+
+		-- Page enter: columns rise into place (right column trails slightly) while the veil lifts
+		if tab._enterT < 1 then
+			tab._enterT = math.min(1, tab._enterT + (realDt or 1 / 60) / 0.32)
+			local e = tab._enterT
+			local eL = easeOutCubic(math.clamp(e / 0.8, 0, 1))
+			local eR = easeOutCubic(math.clamp((e - 0.18) / 0.82, 0, 1))
+			leftCol.Position  = UDim2.new(0, 16, 0, 16 + math.floor((1 - eL) * 14 + 0.5))
+			rightCol.Position = UDim2.new(0.5, 6, 0, 16 + math.floor((1 - eR) * 14 + 0.5))
+			local veilStart = lerp(0.15, 0.6, self._glassT)
+			pageVeil.BackgroundColor3 = T.Shell
+			pageVeil.BackgroundTransparency = lerp(veilStart, 1, easeOutCubic(e))
+			if e >= 1 then
+				leftCol.Position = UDim2.new(0, 16, 0, 16)
+				rightCol.Position = UDim2.new(0.5, 6, 0, 16)
+				pageVeil.BackgroundTransparency = 1
+			end
+		end
 		tab._hoverT  = lerp(tab._hoverT,  tab._hover and 1 or 0, dt * T.AnimSpeed)
 		tab._activeT = lerp(tab._activeT, isAct and 1 or 0,      dt * T.AnimSpeed)
 
@@ -1943,10 +2043,11 @@ function WindowMT:AddTab(name, iconName)
 		label.Font = isAct and T.FontSemiBold or T.FontMedium
 	end
 
-	if not self._activeTab then activate() end
+	if not self._activeTab then activate(false) end
 
-	function tab:AddSection(title, side)
+	function tab:AddSection(title, side, sectionOpts)
 		title = tostring(title or "Section")
+		sectionOpts = type(sectionOpts) == "table" and sectionOpts or {}
 		local col = (side == "right") and self._cols.right or self._cols.left
 		local card = create("Frame", {
 			Name = "Section_" .. title,
@@ -1995,19 +2096,63 @@ function WindowMT:AddTab(name, iconName)
 			ZIndex = 6,
 		}, header)
 
+		local collapsible = sectionOpts.Collapsible == true
+		local bodyClip
+		if collapsible then
+			-- Clip wrapper whose height animates between 0 and the widgets' natural height
+			bodyClip = create("Frame", {
+				Name = "CollapseClip",
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(0, 38),
+				Size = UDim2.new(1, 0, 0, 0),
+				ClipsDescendants = true,
+				ZIndex = 5,
+			}, card)
+		end
+
 		local holder = create("Frame", {
 			Name = "Widgets",
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(0, 38),
+			Position = collapsible and UDim2.fromOffset(0, 0) or UDim2.fromOffset(0, 38),
 			Size = UDim2.new(1, 0, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			ZIndex = 5,
-		}, card)
+		}, collapsible and bodyClip or card)
 		addPadding(holder, 14, 16, 16, 16)
 		create("UIListLayout", {
 			Padding = UDim.new(0, 12),
 			SortOrder = Enum.SortOrder.LayoutOrder,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		}, holder)
+
+		local secWin = self._window
+		if collapsible then
+			local open = sectionOpts.Collapsed ~= true
+			local openT = open and 1 or 0
+			local chev = buildIcon(header, "chevron", 12, T.TextMuted, 7)
+			chev.Frame.AnchorPoint = Vector2.new(1, 0.5)
+			chev.Frame.Position = UDim2.new(1, -16, 0.5, 0)
+			local hit = create("TextButton", {
+				AutoButtonColor = false,
+				BackgroundTransparency = 1,
+				Text = "",
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 8,
+			}, header)
+			hit.MouseButton1Click:Connect(function() open = not open end)
+			local headerLine = header:FindFirstChildOfClass("Frame")
+			secWin._animators[#secWin._animators + 1] = function(dt, realDt)
+				if not card.Parent then return true end
+				local rdt = realDt or 1 / 60
+				openT = secWin.SmoothMotion and math.clamp(openT + (open and 1 or -1) * rdt / 0.26, 0, 1) or (open and 1 or 0)
+				local sc = math.max(secWin.Scale, 0.01)
+				local natural = holder.AbsoluteSize.Y / sc
+				bodyClip.Size = UDim2.new(1, 0, 0, math.floor(natural * easeInOutCubic(openT) + 0.5))
+				chev.Frame.Rotation = lerp(-90, 0, easeInOutCubic(openT))
+				if headerLine then headerLine.Visible = openT > 0.02 end
+				return false
+			end
+		end
 
 		local sec = setmetatable({
 			Title    = title,
@@ -2016,6 +2161,7 @@ function WindowMT:AddTab(name, iconName)
 			_holder  = holder,
 			_widgets = {},
 		}, SectionMT)
+		if sectionOpts.Tooltip then self._window:_attachTooltip(header, sectionOpts.Tooltip) end
 		self._sections[#self._sections + 1] = sec
 		return sec
 	end
@@ -2310,8 +2456,11 @@ function SectionMT:AddButton(opts)
 	local brd = addStroke(btn, T.BorderDefault, 1)
 
 	local hov, hovT, flash = false, 0, 0
+	local pressed, pressT = false, 0
 	btn.MouseEnter:Connect(function() hov = true end)
-	btn.MouseLeave:Connect(function() hov = false end)
+	btn.MouseLeave:Connect(function() hov = false; pressed = false end)
+	btn.MouseButton1Down:Connect(function() pressed = true end)
+	btn.MouseButton1Up:Connect(function() pressed = false end)
 
 	local obj = { _root = btn, _searchText = opts.Text or "Button" }
 	function obj:SetText(txt) btn.Text = tostring(txt); self._searchText = btn.Text end
@@ -2322,6 +2471,9 @@ function SectionMT:AddButton(opts)
 	win._animators[#win._animators + 1] = function(dt)
 		hovT  = lerp(hovT, hov and 1 or 0, dt * T.AnimSpeed)
 		flash = lerp(flash, 0, dt * 8)
+		pressT = lerp(pressT, pressed and 1 or 0, dt * 22)
+		-- Press "squish": the button narrows a few pixels (holder layout centres it)
+		btn.Size = UDim2.new(1, -math.floor(pressT * 8 + 0.5), 0, 34)
 
 		if variant == "primary" then
 			local a = T.Accent
@@ -4066,5 +4218,733 @@ function WindowMT:BuildConfigTab(tab)
 	-- Seed initial default profile once all widgets exist
 	task.defer(function() refreshList("default") end)
 end
+
+--============================================================================--
+--  v3.3 Window API: flags, configs, tooltips, dialogs, watermark, mobile
+--============================================================================--
+
+function WindowMT:GetFlag(name)
+	local entry = self.Flags[name]
+	return entry and entry.widget:Get() or nil
+end
+
+function WindowMT:SetFlag(name, value)
+	local entry = self.Flags[name]
+	if entry and entry.widget.Set then
+		entry.widget:Set(value)
+		return true
+	end
+	return false
+end
+
+function WindowMT:SaveConfig(name)
+	return self.ConfigFS:Save(name or "default", self:ExportConfig())
+end
+
+function WindowMT:LoadConfig(name)
+	local data = self.ConfigFS:Load(name or "default")
+	if not data then return false, "Profile not found" end
+	return self:ImportConfig(data)
+end
+
+function WindowMT:ListConfigs()
+	return self.ConfigFS:List()
+end
+
+function WindowMT:SelectTab(nameOrIndex)
+	for i, tab in ipairs(self._tabs) do
+		if tab.Name == nameOrIndex or i == nameOrIndex then
+			tab.Select()
+			return true
+		end
+	end
+	return false
+end
+
+-- Tooltips: one shared label per window, shown after a short hover delay
+function WindowMT:_ensureTooltip()
+	if self._tip then return self._tip end
+	local T = self.Theme
+	local frame = create("Frame", {
+		Name = "Tooltip",
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 0),
+		BackgroundColor3 = T.Elevated,
+		BackgroundTransparency = 1,
+		ZIndex = 95,
+		Visible = false,
+	}, self._gui)
+	addCorner(frame, 6)
+	addPadding(frame, 6, 9, 6, 9)
+	local stroke = addStroke(frame, T.BorderDefault, 1, 1)
+	create("UISizeConstraint", { MaxSize = Vector2.new(240, 200) }, frame)
+	local label = create("TextLabel", {
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 0),
+		Text = "",
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = T.FontRegular,
+		TextSize = 12,
+		TextColor3 = T.TextPrimary,
+		TextTransparency = 1,
+		ZIndex = 96,
+	}, frame)
+	create("UISizeConstraint", { MaxSize = Vector2.new(222, 200) }, label)
+
+	local tip = { frame = frame, label = label, stroke = stroke, owner = nil, hoverTime = 0, shownT = 0 }
+	self._tip = tip
+	self._animators[#self._animators + 1] = function(_, realDt)
+		local rdt = realDt or 1 / 60
+		if tip.owner and tip.owner.Parent and tip.owner.Visible then
+			tip.hoverTime += rdt
+		else
+			tip.owner = nil
+			tip.hoverTime = 0
+		end
+		local want = (tip.owner ~= nil and tip.hoverTime > 0.45) and 1 or 0
+		tip.shownT = math.clamp(tip.shownT + (want == 1 and rdt / 0.12 or -rdt / 0.1), 0, 1)
+		frame.Visible = tip.shownT > 0.01
+		if frame.Visible then
+			-- ScreenGui ignores the inset, so GetMouseLocation matches Position offsets directly
+			local mp = UserInputService:GetMouseLocation()
+			local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+			local x = math.min(mp.X + 14, vp.X - frame.AbsoluteSize.X - 8)
+			local y = mp.Y + 20 + math.floor((1 - easeOutCubic(tip.shownT)) * 4)
+			if y + frame.AbsoluteSize.Y > vp.Y - 8 then y = mp.Y - frame.AbsoluteSize.Y - 12 end
+			frame.Position = UDim2.fromOffset(x, y)
+			local a = easeOutCubic(tip.shownT)
+			frame.BackgroundTransparency = 1 - a
+			stroke.Transparency = 1 - a
+			label.TextTransparency = 1 - a
+		end
+		return false
+	end
+	return tip
+end
+
+function WindowMT:_attachTooltip(guiObject, text)
+	if not guiObject or not text or text == "" then return end
+	local tip = self:_ensureTooltip()
+	guiObject.MouseEnter:Connect(function()
+		tip.owner = guiObject
+		tip.hoverTime = 0
+		tip.label.Text = tostring(text)
+	end)
+	guiObject.MouseLeave:Connect(function()
+		if tip.owner == guiObject then tip.owner = nil end
+	end)
+end
+
+-- Modal dialog: dimmed backdrop, card scales in with a soft overshoot
+function WindowMT:Dialog(opts)
+	opts = opts or {}
+	local T = self.Theme
+	local W = 360
+	local title = tostring(opts.Title or "Are you sure?")
+	local content = tostring(opts.Content or opts.Message or "")
+	local buttons = opts.Buttons or { { Text = "OK", Variant = "primary" } }
+	local dismissible = opts.Dismissible ~= false
+
+	local contentH = 0
+	if content ~= "" then
+		local ok, size = pcall(function()
+			return TextService:GetTextSize(content, 13, T.FontRegular, Vector2.new(W - 40, 1000))
+		end)
+		contentH = math.ceil(ok and size.Y or 18) + 2
+	end
+	local H = 20 + 20 + (contentH > 0 and (8 + contentH) or 0) + 20 + 34 + 20
+
+	local backdrop = create("TextButton", {
+		Name = "DialogBackdrop",
+		AutoButtonColor = false,
+		Text = "",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 85,
+	}, self._gui)
+
+	local card = create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(W, H),
+		BackgroundColor3 = T.Card,
+		BackgroundTransparency = 1,
+		ZIndex = 86,
+	}, backdrop)
+	addCorner(card, 12)
+	local stroke = addStroke(card, T.BorderDefault, 1, 1)
+	local scale = create("UIScale", { Scale = 0.94 }, card)
+
+	local fades = {} -- { inst, prop, base }
+	local function fade(inst, prop, base) fades[#fades + 1] = { inst, prop, base } end
+
+	local hair = create("Frame", {
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(20, 0),
+		Size = UDim2.new(1, -40, 0, 2),
+		BackgroundColor3 = T.Accent,
+		BackgroundTransparency = 1,
+		ZIndex = 87,
+	}, card)
+	create("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.1), NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, hair)
+	fade(hair, "BackgroundTransparency", 0)
+
+	local titleLbl = create("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(20, 20),
+		Size = UDim2.new(1, -40, 0, 20),
+		Text = title,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Font = T.FontSemiBold,
+		TextSize = 15,
+		TextColor3 = T.TextPrimary,
+		TextTransparency = 1,
+		ZIndex = 87,
+	}, card)
+	fade(titleLbl, "TextTransparency", 0)
+
+	if contentH > 0 then
+		local body = create("TextLabel", {
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(20, 48),
+			Size = UDim2.new(1, -40, 0, contentH),
+			Text = content,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Font = T.FontRegular,
+			TextSize = 13,
+			TextColor3 = T.TextSecondary,
+			TextTransparency = 1,
+			ZIndex = 87,
+		}, card)
+		fade(body, "TextTransparency", 0)
+	end
+
+	local state = { t = 0, closing = false, result = nil }
+	local dlg = {}
+	local win = self
+
+	-- Buttons, laid out right-to-left
+	local x = W - 20
+	for i = #buttons, 1, -1 do
+		local spec = buttons[i]
+		local text = tostring(spec.Text or "OK")
+		local okW, tw = pcall(function() return TextService:GetTextSize(text, 13, T.FontSemiBold, Vector2.new(400, 40)).X end)
+		local bw = math.max(84, math.ceil((okW and tw or #text * 7)) + 28)
+		x -= bw
+		local variant = spec.Variant or (i == #buttons and "primary" or "secondary")
+		local a = T.Accent
+		local lum = 0.2126 * a.R + 0.7152 * a.G + 0.0722 * a.B
+		local bg = (variant == "primary" and a) or (variant == "danger" and T.Danger) or T.Elevated
+		local fg = (variant == "primary" and ((lum > 0.5) and T.Shell or T.TextPrimary)) or T.TextPrimary
+		local b = create("TextButton", {
+			AutoButtonColor = false,
+			Position = UDim2.fromOffset(x, H - 20 - 34),
+			Size = UDim2.fromOffset(bw, 34),
+			BackgroundColor3 = bg,
+			BackgroundTransparency = 1,
+			Text = text,
+			Font = T.FontSemiBold,
+			TextSize = 13,
+			TextColor3 = fg,
+			TextTransparency = 1,
+			ZIndex = 88,
+		}, card)
+		addCorner(b, 8)
+		local bs = addStroke(b, variant == "secondary" and T.BorderDefault or bg, 1, 1)
+		fade(b, "BackgroundTransparency", 0)
+		fade(b, "TextTransparency", 0)
+		fade(bs, "Transparency", 0)
+		b.MouseEnter:Connect(function() b.BackgroundColor3 = bg:Lerp(Color3.new(1, 1, 1), 0.12) end)
+		b.MouseLeave:Connect(function() b.BackgroundColor3 = bg end)
+		b.MouseButton1Click:Connect(function()
+			if state.closing then return end
+			state.result = text
+			if spec.Callback then task.spawn(spec.Callback) end
+			dlg.Close()
+		end)
+		x -= 8
+	end
+
+	function dlg.Close()
+		state.closing = true
+	end
+	backdrop.MouseButton1Click:Connect(function()
+		if dismissible and not state.closing then dlg.Close() end
+	end)
+
+	self._animators[#self._animators + 1] = function(_, realDt)
+		if not backdrop.Parent then return true end
+		local rdt = realDt or 1 / 60
+		if state.closing then
+			state.t = math.max(0, state.t - rdt / 0.16)
+		else
+			state.t = math.min(1, state.t + rdt / 0.26)
+		end
+		local a = state.closing and easeOutCubic(state.t) or math.clamp(state.t * 1.4, 0, 1)
+		backdrop.BackgroundTransparency = lerp(1, 0.45, a)
+		card.BackgroundTransparency = lerp(1, win.LiquidGlass and 0.12 or 0, a)
+		stroke.Transparency = 1 - a
+		scale.Scale = state.closing and lerp(0.96, 1, easeOutCubic(state.t)) or lerp(0.94, 1, easeOutBack(state.t, 1.4))
+		for _, f in ipairs(fades) do f[1][f[2]] = 1 - (1 - f[3]) * a end
+		if state.closing and state.t <= 0 then
+			backdrop:Destroy()
+			if opts.OnClose then task.spawn(opts.OnClose, state.result) end
+			return true
+		end
+		return false
+	end
+
+	return dlg
+end
+
+-- Watermark: title · fps · clock, top-right of the screen
+function WindowMT:SetWatermark(textOrEnabled)
+	if textOrEnabled == false then
+		if self._watermark then self._watermark.frame.Visible = false end
+		return
+	end
+	local T = self.Theme
+	local label = (type(textOrEnabled) == "string") and textOrEnabled or self.Title
+	if not self._watermark then
+		local frame = create("Frame", {
+			Name = "Watermark",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -16, 0, 16),
+			Size = UDim2.fromOffset(0, 30),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = T.Card,
+			ZIndex = 65,
+		}, self._gui)
+		addCorner(frame, 8)
+		addPadding(frame, 0, 12, 0, 8)
+		local stroke = addStroke(frame, T.BorderDefault, 1)
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}, frame)
+		local tile = create("Frame", {
+			Size = UDim2.fromOffset(20, 20),
+			BackgroundColor3 = T.Accent,
+			BackgroundTransparency = 0.88,
+			LayoutOrder = 1,
+			ZIndex = 66,
+		}, frame)
+		addCorner(tile, 5)
+		local mark = buildKetamineLogo(tile, 17, 13, T.Accent, 0.9, "header", 67)
+		mark.Container.AnchorPoint = Vector2.new(0.5, 0.5)
+		mark.Container.Position = UDim2.fromScale(0.5, 0.5)
+		local text = create("TextLabel", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(0, 30),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Text = label,
+			Font = T.FontMono,
+			TextSize = 12,
+			TextColor3 = T.TextPrimary,
+			LayoutOrder = 2,
+			ZIndex = 66,
+		}, frame)
+		local wm = { frame = frame, text = text, label = label, fps = 60, acc = 0 }
+		self._watermark = wm
+		self:_onAccent(function(c) tile.BackgroundColor3 = c; mark:SetColor(c) end)
+		self._animators[#self._animators + 1] = function(_, realDt)
+			if not frame.Parent then return true end
+			local rdt = realDt or 1 / 60
+			wm.fps = lerp(wm.fps, 1 / math.max(rdt, 1e-3), 0.08)
+			wm.acc += rdt
+			if wm.acc >= 0.5 then
+				wm.acc = 0
+				text.Text = string.format("%s  ·  %d fps  ·  %s", wm.label, math.floor(wm.fps + 0.5), os.date("%H:%M"))
+			end
+			frame.BackgroundTransparency = self.LiquidGlass and 0.18 or 0
+			stroke.Color = T.BorderDefault
+			return false
+		end
+	end
+	self._watermark.label = label
+	self._watermark.frame.Visible = true
+end
+
+-- Floating open/close button for touch devices (tap to toggle, drag to move)
+function WindowMT:_buildMobileButton()
+	if self._mobileBtn then return end
+	local T = self.Theme
+	local btn = create("TextButton", {
+		Name = "KetamineMobileToggle",
+		AutoButtonColor = false,
+		Text = "",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 16, 0.5, 0),
+		Size = UDim2.fromOffset(52, 52),
+		BackgroundColor3 = T.Card,
+		ZIndex = 90,
+	}, self._gui)
+	addCorner(btn, 14)
+	local stroke = addStroke(btn, T.Accent, 1, 0.55)
+	local mark = buildKetamineLogo(btn, 40, 31, T.Accent, 1.3, "header", 91)
+	mark.Container.AnchorPoint = Vector2.new(0.5, 0.5)
+	mark.Container.Position = UDim2.fromScale(0.5, 0.5)
+	self:_onAccent(function(c) stroke.Color = c; mark:SetColor(c) end)
+	self._mobileBtn = btn
+
+	local dragStart, startPos, moved = nil, nil, false
+	btn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragStart, startPos, moved = input.Position, btn.Position, false
+		end
+	end)
+	self._conns[#self._conns + 1] = UserInputService.InputChanged:Connect(function(input)
+		if dragStart and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local d = input.Position - dragStart
+			if math.abs(d.X) + math.abs(d.Y) > 6 then moved = true end
+			if moved then
+				btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+			end
+		end
+	end)
+	self._conns[#self._conns + 1] = UserInputService.InputEnded:Connect(function(input)
+		if dragStart and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			if not moved then self:Toggle() end
+			dragStart = nil
+		end
+	end)
+end
+
+--============================================================================--
+--  v3.3 Widgets: Label, Paragraph, Divider, Progress Bar, Segmented
+--============================================================================--
+
+function SectionMT:AddLabel(opts)
+	if type(opts) ~= "table" then opts = { Text = opts } end
+	local T = self._window.Theme
+	local lbl = create("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = tostring(opts.Text or ""),
+		TextWrapped = true,
+		RichText = opts.RichText == true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = T.FontRegular,
+		TextSize = 13,
+		TextColor3 = opts.Color or T.TextSecondary,
+		ZIndex = 6,
+	}, self._holder)
+	local obj = { Value = lbl.Text, _root = lbl, _searchText = lbl.Text }
+	function obj:Get() return self.Value end
+	function obj:Set(text)
+		self.Value = tostring(text or "")
+		lbl.Text = self.Value
+		self._searchText = self.Value
+	end
+	self._widgets[#self._widgets + 1] = obj
+	return obj
+end
+
+function SectionMT:AddParagraph(opts)
+	opts = opts or {}
+	local T = self._window.Theme
+	local wrap = create("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		ZIndex = 6,
+	}, self._holder)
+	create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, wrap)
+	local titleLbl = create("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 17),
+		Text = tostring(opts.Title or ""),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Font = T.FontSemiBold,
+		TextSize = 13,
+		TextColor3 = T.TextPrimary,
+		LayoutOrder = 1,
+		ZIndex = 6,
+	}, wrap)
+	local bodyLbl = create("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = tostring(opts.Content or ""),
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = T.FontRegular,
+		TextSize = 12,
+		TextColor3 = T.TextSecondary,
+		LayoutOrder = 2,
+		ZIndex = 6,
+	}, wrap)
+	local obj = { _root = wrap, _searchText = titleLbl.Text .. " " .. bodyLbl.Text }
+	function obj:Set(title, content)
+		if title ~= nil then titleLbl.Text = tostring(title) end
+		if content ~= nil then bodyLbl.Text = tostring(content) end
+		self._searchText = titleLbl.Text .. " " .. bodyLbl.Text
+	end
+	function obj:Get() return titleLbl.Text, bodyLbl.Text end
+	self._widgets[#self._widgets + 1] = obj
+	return obj
+end
+
+function SectionMT:AddDivider(text)
+	local T = self._window.Theme
+	local row = create("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, text and 16 or 6),
+		ZIndex = 6,
+	}, self._holder)
+	if text and text ~= "" then
+		local caption = tostring(text)
+		local ok, size = pcall(function() return TextService:GetTextSize(caption, 11, T.FontSemiBold, Vector2.new(400, 20)) end)
+		local tw = ok and size.X or #caption * 6
+		local gap = math.ceil(tw / 2) + 10
+		create("TextLabel", {
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(tw + 4, 16),
+			Text = caption,
+			Font = T.FontSemiBold,
+			TextSize = 11,
+			TextColor3 = T.TextMuted,
+			ZIndex = 6,
+		}, row)
+		for _, side in ipairs({ 0, 1 }) do
+			create("Frame", {
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(side, 0.5),
+				Position = UDim2.new(side, 0, 0.5, 0),
+				Size = UDim2.new(0.5, -gap, 0, 1),
+				BackgroundColor3 = T.BorderSubtle,
+				ZIndex = 6,
+			}, row)
+		end
+	else
+		create("Frame", {
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromScale(0, 0.5),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = T.BorderSubtle,
+			ZIndex = 6,
+		}, row)
+	end
+	local obj = { _root = row, _searchText = tostring(text or "") }
+	self._widgets[#self._widgets + 1] = obj
+	return obj
+end
+
+function SectionMT:AddProgressBar(opts)
+	opts = opts or {}
+	local win, T = self._window, self._window.Theme
+	local minV, maxV = tonumber(opts.Min) or 0, tonumber(opts.Max) or 100
+	if maxV <= minV then maxV = minV + 1 end
+	local suffix = opts.Suffix or "%"
+
+	local wrap = create("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 34),
+		ZIndex = 6,
+	}, self._holder)
+	local textLbl = create("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -70, 0, 17),
+		Text = tostring(opts.Text or "Progress"),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Font = T.FontMedium,
+		TextSize = 13,
+		TextColor3 = T.TextPrimary,
+		ZIndex = 6,
+	}, wrap)
+	local valLbl = create("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 1),
+		Size = UDim2.fromOffset(70, 17),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Font = T.FontMono,
+		TextSize = 12,
+		TextColor3 = T.TextSecondary,
+		ZIndex = 6,
+	}, wrap)
+	local track = create("Frame", {
+		Position = UDim2.fromOffset(0, 26),
+		Size = UDim2.new(1, 0, 0, 6),
+		BackgroundColor3 = T.Elevated,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 6,
+	}, wrap)
+	addPill(track)
+	local fill = create("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = opts.Color or T.Accent,
+		BorderSizePixel = 0,
+		ZIndex = 7,
+	}, track)
+	addPill(fill)
+	-- Moving sheen across the fill
+	local sheen = create("UIGradient", {
+		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(1, 1, 1)),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.45, 0),
+			NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(0.55, 0), NumberSequenceKeypoint.new(1, 0),
+		}),
+	}, fill)
+	if not opts.Color then win:_onAccent(function(c) fill.BackgroundColor3 = c end) end
+
+	local obj = { Value = math.clamp(tonumber(opts.Default) or minV, minV, maxV), _root = wrap, _searchText = textLbl.Text }
+	local shown = (obj.Value - minV) / (maxV - minV)
+	local shineT = 0
+	local function refresh()
+		local pct = (obj.Value - minV) / (maxV - minV)
+		if suffix == "%" and minV == 0 and maxV == 100 then
+			valLbl.Text = string.format("%d%%", math.floor(obj.Value + 0.5))
+		elseif suffix == "%" then
+			valLbl.Text = string.format("%d%%", math.floor(pct * 100 + 0.5))
+		else
+			valLbl.Text = string.format("%s%s", tostring(math.floor(obj.Value * 100 + 0.5) / 100), suffix)
+		end
+	end
+	refresh()
+	function obj:Get() return self.Value end
+	function obj:Set(v)
+		self.Value = math.clamp(tonumber(v) or minV, minV, maxV)
+		refresh()
+	end
+	function obj:SetText(t) textLbl.Text = tostring(t); self._searchText = textLbl.Text end
+
+	win._animators[#win._animators + 1] = function(dt, realDt)
+		if not wrap.Parent then return true end
+		local target = (obj.Value - minV) / (maxV - minV)
+		shown = lerp(shown, target, dt * 10)
+		fill.Size = UDim2.fromScale(math.clamp(shown, 0, 1), 1)
+		shineT = (shineT + (realDt or 1 / 60) * 0.6) % 1.6
+		sheen.Offset = Vector2.new(shineT - 0.8, 0)
+		return false
+	end
+	self._widgets[#self._widgets + 1] = obj
+	return obj
+end
+
+function SectionMT:AddSegmented(opts)
+	opts = opts or {}
+	local win, T = self._window, self._window.Theme
+	local options = opts.Options or { "One", "Two" }
+	local cb = opts.Callback or function() end
+	local hasLabel = opts.Text ~= nil and opts.Text ~= ""
+
+	local wrap = create("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, hasLabel and 52 or 32),
+		ZIndex = 6,
+	}, self._holder)
+	if hasLabel then
+		create("TextLabel", {
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 16),
+			Text = tostring(opts.Text),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = T.FontMedium,
+			TextSize = 12,
+			TextColor3 = T.TextSecondary,
+			ZIndex = 6,
+		}, wrap)
+	end
+	local track = create("Frame", {
+		Position = UDim2.fromOffset(0, hasLabel and 20 or 0),
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundColor3 = T.Input,
+		ZIndex = 6,
+	}, wrap)
+	addCorner(track, 8)
+	addStroke(track, T.BorderDefault, 1)
+	local indicator = create("Frame", {
+		Position = UDim2.new(0, 3, 0, 3),
+		Size = UDim2.new(1 / #options, -6, 1, -6),
+		BackgroundColor3 = T.Elevated,
+		ZIndex = 7,
+	}, track)
+	addCorner(indicator, 6)
+	local indStroke = addStroke(indicator, T.Accent, 1, 0.55)
+	win:_onAccent(function(c) indStroke.Color = c end)
+
+	local obj = { Value = nil, Options = options, _root = wrap, _searchText = tostring(opts.Text or "") .. " " .. table.concat(options, " ") }
+	local idx = math.max(1, table.find(options, opts.Default) or 1)
+	obj.Value = options[idx]
+	local shownIdx = idx
+	local labels = {}
+	for i, name in ipairs(options) do
+		local b = create("TextButton", {
+			AutoButtonColor = false,
+			BackgroundTransparency = 1,
+			Position = UDim2.new((i - 1) / #options, 0, 0, 0),
+			Size = UDim2.new(1 / #options, 0, 1, 0),
+			Text = tostring(name),
+			Font = T.FontMedium,
+			TextSize = 12,
+			TextColor3 = T.TextSecondary,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 8,
+		}, track)
+		labels[i] = b
+		b.MouseButton1Click:Connect(function() obj:Set(name) end)
+	end
+
+	function obj:Get() return self.Value end
+	function obj:Set(v)
+		local i = table.find(options, v)
+		if not i then return end
+		idx = i
+		if self.Value ~= v then
+			self.Value = v
+			cb(v)
+		end
+	end
+
+	win._animators[#win._animators + 1] = function(dt)
+		if not wrap.Parent then return true end
+		shownIdx = lerp(shownIdx, idx, dt * 16)
+		indicator.Position = UDim2.new((shownIdx - 1) / #options, 3, 0, 3)
+		for i, b in ipairs(labels) do
+			local k = math.clamp(1 - math.abs(shownIdx - i), 0, 1)
+			b.TextColor3 = T.TextSecondary:Lerp(T.TextPrimary, k)
+			b.Font = (i == idx) and T.FontSemiBold or T.FontMedium
+		end
+		return false
+	end
+
+	win:_registerFlag(opts.Flag, obj, "string")
+	self._widgets[#self._widgets + 1] = obj
+	return obj
+end
+
+-- Every Add* widget accepts Tooltip = "..." (wrapped once, after all widgets exist)
+for name, fn in pairs(SectionMT) do
+	if type(fn) == "function" and string.sub(name, 1, 3) == "Add" then
+		SectionMT[name] = function(self, opts, ...)
+			local obj = fn(self, opts, ...)
+			if type(opts) == "table" and opts.Tooltip and type(obj) == "table" and obj._root then
+				self._window:_attachTooltip(obj._root, opts.Tooltip)
+			end
+			return obj
+		end
+	end
+end
+
 
 return Ketamine
