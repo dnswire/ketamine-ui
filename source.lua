@@ -2829,8 +2829,7 @@ function SectionMT:AddKeybind(opts)
 		AutoButtonColor = false,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(0, 22),
-		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(26, 22),
 		BackgroundColor3 = T.Elevated,
 		Text = formatKeyName(opts.Default or Enum.KeyCode.K),
 		Font = T.FontMono,
@@ -2839,8 +2838,25 @@ function SectionMT:AddKeybind(opts)
 		ZIndex = 7,
 	}, row)
 	addCorner(chip, 5)
-	addPadding(chip, 0, 7, 0, 7)
-	create("UISizeConstraint", { MinSize = Vector2.new(26, 22) }, chip)
+
+	-- Chip width follows the bound key's name (measured, then eased into place)
+	local chipW, chipTarget = 26, 26
+	local function fitChip(text)
+		chip.Text = text
+		local ok, size = pcall(function()
+			return TextService:GetTextSize(text, 11, T.FontMono, Vector2.new(400, 22))
+		end)
+		chipTarget = math.max(26, math.ceil(ok and size.X or #text * 7) + 16)
+	end
+	fitChip(chip.Text)
+	chipW = chipTarget
+	chip.Size = UDim2.fromOffset(chipW, 22)
+	win._animators[#win._animators + 1] = function(dt)
+		if not chip.Parent then return true end
+		chipW = lerp(chipW, chipTarget, dt * 18)
+		chip.Size = UDim2.fromOffset(math.floor(chipW + 0.5), 22)
+		return false
+	end
 	local chipStroke = addStroke(chip, T.BorderDefault, 1)
 
 	local obj = { Value = opts.Default or Enum.KeyCode.K, _root = row, _searchText = opts.Text or "Keybind" }
@@ -2850,7 +2866,7 @@ function SectionMT:AddKeybind(opts)
 	function obj:Set(kc)
 		kc = resolveKeyCode(kc)
 		if not kc then return end
-		chip.Text = formatKeyName(kc)
+		fitChip(formatKeyName(kc))
 		if self.Value == kc then return end
 		self.Value = kc
 		cb(kc)
@@ -2859,7 +2875,7 @@ function SectionMT:AddKeybind(opts)
 	function obj:_cancelListen()
 		listening = false
 		chipStroke.Color = T.BorderDefault
-		chip.Text = formatKeyName(self.Value)
+		fitChip(formatKeyName(self.Value))
 		if win._activeKeyListener == self then win._activeKeyListener = nil end
 		task.defer(function()
 			if not win._activeKeyListener then win._listeningKey = false end
@@ -2874,7 +2890,7 @@ function SectionMT:AddKeybind(opts)
 		win._activeKeyListener = obj
 		listening = true
 		win._listeningKey = true
-		chip.Text = "..."
+		fitChip("...")
 		chipStroke.Color = T.Accent
 	end)
 
@@ -2903,7 +2919,7 @@ function SectionMT:AddKeybind(opts)
 			if input.KeyCode ~= Enum.KeyCode.Escape then
 				obj:Set(input.KeyCode)
 			else
-				chip.Text = formatKeyName(obj.Value)
+				fitChip(formatKeyName(obj.Value))
 			end
 		end
 	end)
