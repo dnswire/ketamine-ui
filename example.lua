@@ -1,5 +1,5 @@
 --[[
-    Ketamine UI Framework v3.4.0 — Full Feature Example
+    Ketamine UI Framework v3.5.0 — Full Feature Example
     Loads the library from github.com/dnswire/ketamine-ui (main branch).
 --]]
 
@@ -8,9 +8,9 @@
 local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
 local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
 
--- This example uses v3.4 APIs (fonts, Theme names, dialogs, tooltips...). Fail loudly
+-- This example uses v3.5 APIs (color swatches, fonts, Theme names, dialogs, tooltips...). Fail loudly
 -- with a clear message instead of a cryptic error if an older library loads.
-local REQUIRED_VERSION = "3.4.0"
+local REQUIRED_VERSION = "3.5.0"
 local function versionNumber(v)
 	local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)")
 	return (tonumber(a) or 0) * 1e6 + (tonumber(b) or 0) * 1e3 + (tonumber(c) or 0)
@@ -83,6 +83,19 @@ local SilentToggle = CoreControls:AddCheckbox({
 	Description = "Suppress toast notifications",
 	Default     = false,
 	Callback    = function(state) Window.Silent = state end, -- Notify() checks Window.Silent
+})
+
+local FovCircle = CoreControls:AddToggle({
+	Flag     = "core.fov_circle",
+	Text     = "FOV Circle",
+	Default  = true,
+	Callback = function(on) print("[Ketamine] FOV circle:", on) end,
+})
+FovCircle:AddColor({
+	Flag     = "core.fov_circle_color",
+	Default  = Color3.fromRGB(255, 255, 255),
+	Tooltip  = "Click to pick the circle color",
+	Callback = function(color, hex) print("[Ketamine] FOV circle color:", hex) end,
 })
 
 local SmoothSlider = CoreControls:AddSlider({
@@ -242,11 +255,17 @@ EspOpts:AddCheckbox({
 	Default  = true,
 	Callback = function(v) Preview:Set("Enabled", v) end,
 })
+-- :AddColor puts a color swatch on the row; click it to open the picker
 EspOpts:AddCheckbox({
 	Flag     = "esp.box",
 	Text     = "Bounding Box",
 	Default  = true,
 	Callback = function(v) Preview:Set("Box", v) end,
+}):AddColor({
+	Flag     = "esp.box_color",
+	Default  = Color3.fromRGB(94, 234, 212),
+	Tooltip  = "Box, skeleton and tracer color",
+	Callback = function(c) Preview:Set("Color", c) end,
 })
 EspOpts:AddDropdown({
 	Flag     = "esp.box_style",
@@ -266,6 +285,10 @@ EspOpts:AddCheckbox({
 	Text     = "Chams Highlight",
 	Default  = false,
 	Callback = function(v) Preview:Set("Chams", v) end,
+}):AddColor({
+	Flag     = "esp.chams_color",
+	Default  = Color3.fromRGB(94, 234, 212),
+	Callback = function(c) Preview:Set("ChamsColor", c) end,
 })
 EspOpts:AddCheckbox({
 	Flag     = "esp.skeleton",
@@ -594,6 +617,11 @@ InfoSec:AddParagraph({
 })
 local StatusLabel = InfoSec:AddLabel("Status: idle")
 InfoSec:AddLabel({ Text = "Labels support <b>RichText</b> and <font color=\"#5EEAD4\">colour</font>.", RichText = true })
+-- Several swatches on one row, like "ammo" in many configs
+local Crosshair = InfoSec:AddLabel("Crosshair")
+Crosshair:AddColor({ Flag = "extras.xhair_fill", Default = Color3.fromRGB(255, 255, 255) })
+Crosshair:AddColor({ Flag = "extras.xhair_outline", Default = "#F472B6" })
+
 InfoSec:AddDivider("Progress")
 
 local Download = InfoSec:AddProgressBar({ Text = "Simulated download", Default = 0, Tooltip = "Animated fill with a moving sheen" })

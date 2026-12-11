@@ -304,6 +304,27 @@ local EspColor = Section:AddColorWheel({   -- AddColorPicker is the same
 
 Returns `:Get()` → `Color3`, `:GetHex()` → `"#RRGGBB"` and `:Set(color or hex)`.
 
+### Color swatches
+
+Add a small color square to a toggle or label row with `:AddColor`. Clicking the square opens a compact color picker. Picking a preset, pressing Enter in the hex box, or clicking anywhere else folds it back into the square.
+
+```lua
+local Fov = Section:AddToggle({ Text = "FOV Circle", Flag = "aim.fov_circle" })
+
+local FovColor = Fov:AddColor({
+	Default  = Color3.fromRGB(255, 255, 255),  -- or "#FFFFFF"
+	Flag     = "aim.fov_color",
+	Callback = function(color, hex) print("FOV color:", hex) end,
+})
+
+-- Several colors on one row, e.g. fill and outline
+local Ammo = Section:AddLabel("Ammo")
+Ammo:AddColor({ Default = "#FBBF24" })
+Ammo:AddColor({ Default = "#F43F5E" })
+```
+
+Each swatch returns `:Get()` → `Color3`, `:GetHex()` and `:Set(color or hex)`. With a `Flag`, it's saved in configs like any other setting. The picker has a saturation/brightness square, a hue bar, a hex box and eight quick presets.
+
 ### Label and paragraph
 
 ```lua
@@ -610,7 +631,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
 | `Ketamine.Themes` | Table of named themes |
 | `Ketamine.Fonts` | Font presets; add your own by name |
-| `Ketamine.Version` | Version string, e.g. `"3.4.0"` |
+| `Ketamine.Version` | Version string, e.g. `"3.5.0"` |
 
 ### Window
 
@@ -643,7 +664,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 
 | Method | Key options | Returns |
 | :--- | :--- | :--- |
-| `AddToggle` / `AddCheckbox` | `Text`, `Description`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddToggle` / `AddCheckbox` | `Text`, `Description`, `Default`, `Flag`, `Callback` | `Get`, `Set`, `AddColor` |
 | `AddSlider` | `Text`, `Min`, `Max`, `Default`, `Step`, `Suffix`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddButton` | `Text`, `Variant`, `Callback` | `SetText`, `Fire` |
 | `AddTextbox` | `Text`, `Placeholder`, `Default`, `Numeric`, `Flag`, `Callback` | `Get`, `Set` |
@@ -651,7 +672,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `AddSegmented` | `Text`, `Options`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddKeybind` | `Text`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddColorWheel` / `AddColorPicker` | `Text`, `Default`, `Expanded`, `Flag`, `Callback` | `Get`, `GetHex`, `Set` |
-| `AddLabel` | `Text`, `Color`, `RichText` | `Get`, `Set` |
+| `AddLabel` | `Text`, `Color`, `RichText` | `Get`, `Set`, `AddColor` |
 | `AddParagraph` | `Title`, `Content` | `Get`, `Set(title, content)` |
 | `AddDivider` | caption text | — |
 | `AddProgressBar` | `Text`, `Min`, `Max`, `Default`, `Suffix`, `Color` | `Get`, `Set`, `SetText` |
@@ -659,9 +680,14 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 
 All widgets also accept `Tooltip`.
 
+`AddColor({ Default, Flag, Callback, Tooltip })` on a toggle or label adds a [color swatch](#color-swatches) and returns it (`Get`, `GetHex`, `Set`).
+
 ---
 
 ## Changelog
+
+**v3.5.0**
+* **Color swatches:** `Toggle:AddColor` / `Label:AddColor` put clickable color squares on a row. They open a compact picker (saturation/brightness, hue, hex, presets) that folds back on pick or outside click. Several per row, saved with `Flag`.
 
 **v3.4.0**
 * **Fonts:** `Font` and `MonoFont` options, live `SetFont` / `SetMonoFont`, built-in presets (including Roboto Mono and Inconsolata), and Creator Store fonts by asset ID through `Ketamine.Fonts`.

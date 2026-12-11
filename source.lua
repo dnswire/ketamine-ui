@@ -1,5 +1,5 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.4.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.5.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
@@ -28,7 +28,7 @@ local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.4.0",
+	Version = "3.5.0",
 	Author  = "Ketamine UI",
 }
 
@@ -2265,7 +2265,7 @@ function SectionMT:AddCheckbox(opts)
 		ZIndex = 6,
 	}, self._holder)
 
-	local _titleLbl = create("TextLabel", {
+	local titleLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, hasSub and 1 or 0),
 		Size = UDim2.new(1, -50, 0, hasSub and 16 or rowH),
@@ -2277,8 +2277,9 @@ function SectionMT:AddCheckbox(opts)
 		ZIndex = 6,
 	}, row)
 
+	local descLbl
 	if hasSub then
-		create("TextLabel", {
+		descLbl = create("TextLabel", {
 			BackgroundTransparency = 1,
 			Position = UDim2.fromOffset(0, 19),
 			Size = UDim2.new(1, -50, 0, 14),
@@ -2326,6 +2327,14 @@ function SectionMT:AddCheckbox(opts)
 			self.Value = b
 			cb(b)
 		end
+	end
+
+	-- Inline color swatches between the label and the switch
+	function obj:AddColor(colorOpts)
+		return win:_attachSwatch(obj, row, 46, colorOpts, function(reserve)
+			titleLbl.Size = UDim2.new(1, -reserve, 0, titleLbl.Size.Y.Offset)
+			if descLbl then descLbl.Size = UDim2.new(1, -reserve, 0, descLbl.Size.Y.Offset) end
+		end)
 	end
 
 	row.MouseEnter:Connect(function() hov = true end)
@@ -4757,6 +4766,334 @@ function WindowMT:_buildMobileButton()
 end
 
 --============================================================================--
+--  Inline color swatches + shared pop-up color picker
+--  Toggle:AddColor(opts) / Label:AddColor(opts) put a small swatch on the row;
+--  clicking it opens a compact picker that folds back into the swatch.
+--============================================================================--
+
+local POPUP_W, POPUP_H = 216, 216
+
+local function insideGui(obj, point)
+	local p, s = obj.AbsolutePosition, obj.AbsoluteSize
+	return point.X >= p.X and point.X <= p.X + s.X and point.Y >= p.Y and point.Y <= p.Y + s.Y
+end
+
+function WindowMT:_ensureColorPopup()
+	if self._colorPopup then return self._colorPopup end
+	local T = self.Theme
+	local pop = { open = false, t = 0, target = nil, anchor = nil, h = 0, s = 0, v = 1, fades = {} }
+	local function fade(inst, prop, base) pop.fades[#pop.fades + 1] = { inst, prop, base } end
+
+	local card = create("Frame", {
+		Name = "ColorPopup",
+		Size = UDim2.fromOffset(POPUP_W, POPUP_H),
+		BackgroundColor3 = T.Card,
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 92,
+	}, self._gui)
+	addCorner(card, 10)
+	local stroke = addStroke(card, T.BorderDefault, 1, 1)
+	local scale = create("UIScale", { Scale = 0.95 }, card)
+	fade(card, "BackgroundTransparency", 0)
+	fade(stroke, "Transparency", 0)
+
+	-- Saturation / value square
+	local canvas = create("TextButton", {
+		AutoButtonColor = false,
+		Text = "",
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.fromOffset(POPUP_W - 20, 118),
+		BackgroundColor3 = Color3.fromHSV(0, 1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 93,
+	}, card)
+	addCorner(canvas, 6)
+	fade(canvas, "BackgroundTransparency", 0)
+	local whiteWash = create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 94,
+	}, canvas)
+	addCorner(whiteWash, 6)
+	create("UIGradient", { Transparency = NumberSequence.new(0, 1) }, whiteWash)
+	fade(whiteWash, "BackgroundTransparency", 0)
+	local blackWash = create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 95,
+	}, canvas)
+	addCorner(blackWash, 6)
+	create("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(1, 0) }, blackWash)
+	fade(blackWash, "BackgroundTransparency", 0)
+	local cursor = create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(10, 10),
+		BackgroundTransparency = 1,
+		ZIndex = 96,
+	}, canvas)
+	addPill(cursor)
+	local cursorStroke = addStroke(cursor, Color3.new(1, 1, 1), 2, 1)
+	fade(cursorStroke, "Transparency", 0)
+
+	-- Hue bar
+	local hueBar = create("TextButton", {
+		AutoButtonColor = false,
+		Text = "",
+		Position = UDim2.fromOffset(10, 138),
+		Size = UDim2.fromOffset(POPUP_W - 20, 10),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 93,
+	}, card)
+	addPill(hueBar)
+	local stops = {}
+	for i = 0, 6 do stops[#stops + 1] = ColorSequenceKeypoint.new(i / 6, Color3.fromHSV((i / 6) % 1, 1, 1)) end
+	create("UIGradient", { Color = ColorSequence.new(stops) }, hueBar)
+	fade(hueBar, "BackgroundTransparency", 0)
+	local hueThumb = create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.fromOffset(12, 12),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 94,
+	}, hueBar)
+	addPill(hueThumb)
+	local thumbStroke = addStroke(hueThumb, T.Shell, 2, 1)
+	fade(hueThumb, "BackgroundTransparency", 0)
+	fade(thumbStroke, "Transparency", 0)
+
+	-- Hex input + preview
+	local hexBox = create("TextBox", {
+		Position = UDim2.fromOffset(10, 158),
+		Size = UDim2.fromOffset(POPUP_W - 20 - 32, 24),
+		BackgroundColor3 = T.Input,
+		BackgroundTransparency = 1,
+		Text = "#FFFFFF",
+		ClearTextOnFocus = false,
+		Font = T.FontMono,
+		TextSize = 12,
+		TextColor3 = T.TextPrimary,
+		TextTransparency = 1,
+		ZIndex = 93,
+	}, card)
+	addCorner(hexBox, 6)
+	local hexStroke = addStroke(hexBox, T.BorderDefault, 1, 1)
+	fade(hexBox, "BackgroundTransparency", 0)
+	fade(hexBox, "TextTransparency", 0)
+	fade(hexStroke, "Transparency", 0)
+	local preview = create("Frame", {
+		Position = UDim2.fromOffset(POPUP_W - 10 - 24, 158),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundTransparency = 1,
+		ZIndex = 93,
+	}, card)
+	addCorner(preview, 6)
+	local previewStroke = addStroke(preview, T.BorderDefault, 1, 1)
+	fade(preview, "BackgroundTransparency", 0)
+	fade(previewStroke, "Transparency", 0)
+
+	-- Preset row: click one to pick it and close
+	local presetColors = {
+		Color3.fromRGB(255, 255, 255), Color3.fromRGB(94, 234, 212), Color3.fromRGB(96, 165, 250), Color3.fromRGB(167, 139, 250),
+		Color3.fromRGB(244, 114, 182), Color3.fromRGB(251, 113, 133), Color3.fromRGB(251, 191, 36), Color3.fromRGB(163, 230, 53),
+	}
+	local presetW = math.floor((POPUP_W - 20 - 7 * 6) / 8)
+	for i, col in ipairs(presetColors) do
+		local p = create("TextButton", {
+			AutoButtonColor = false,
+			Text = "",
+			Position = UDim2.fromOffset(10 + (i - 1) * (presetW + 6), 190),
+			Size = UDim2.fromOffset(presetW, 16),
+			BackgroundColor3 = col,
+			BackgroundTransparency = 1,
+			ZIndex = 93,
+		}, card)
+		addCorner(p, 4)
+		fade(p, "BackgroundTransparency", 0)
+		p.MouseButton1Click:Connect(function()
+			if not pop.open then return end
+			pop.setColor(col)
+			pop.close()
+		end)
+	end
+
+	local function refresh(push)
+		local col = Color3.fromHSV(pop.h, pop.s, pop.v)
+		canvas.BackgroundColor3 = Color3.fromHSV(pop.h, 1, 1)
+		cursor.Position = UDim2.fromScale(pop.s, 1 - pop.v)
+		hueThumb.Position = UDim2.fromScale(pop.h, 0.5)
+		preview.BackgroundColor3 = col
+		if not hexBox:IsFocused() then hexBox.Text = colorToHex(col) end
+		if push and pop.target then pop.target:Set(col) end
+	end
+	function pop.setColor(col)
+		local h, s, v = col:ToHSV()
+		if s > 0.001 and v > 0.001 then pop.h = h end
+		pop.s, pop.v = s, v
+		refresh(true)
+	end
+
+	local dragSV, dragHue = false, false
+	local function updateSV(pos)
+		pop.s = math.clamp((pos.X - canvas.AbsolutePosition.X) / math.max(canvas.AbsoluteSize.X, 1), 0, 1)
+		pop.v = 1 - math.clamp((pos.Y - canvas.AbsolutePosition.Y) / math.max(canvas.AbsoluteSize.Y, 1), 0, 1)
+		refresh(true)
+	end
+	local function updateHue(pos)
+		pop.h = math.clamp((pos.X - hueBar.AbsolutePosition.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 0.999)
+		refresh(true)
+	end
+	local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+	canvas.InputBegan:Connect(function(i) if isPress(i) and pop.open then dragSV = true; updateSV(i.Position) end end)
+	hueBar.InputBegan:Connect(function(i) if isPress(i) and pop.open then dragHue = true; updateHue(i.Position) end end)
+	self._conns[#self._conns + 1] = UserInputService.InputChanged:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+			if dragSV then updateSV(i.Position) elseif dragHue then updateHue(i.Position) end
+		end
+	end)
+	self._conns[#self._conns + 1] = UserInputService.InputEnded:Connect(function(i)
+		if isPress(i) then dragSV, dragHue = false, false end
+	end)
+	hexBox.FocusLost:Connect(function(enter)
+		local c = hexToColor(hexBox.Text)
+		if c then pop.setColor(c) else refresh(false) end
+		if enter and c then pop.close() end
+	end)
+
+	-- Close on a click outside the picker (and its swatch) or on Escape
+	self._conns[#self._conns + 1] = UserInputService.InputBegan:Connect(function(i)
+		if not pop.open then return end
+		if i.KeyCode == Enum.KeyCode.Escape then pop.close(); return end
+		if isPress(i) then
+			local mp = UserInputService:GetMouseLocation() - GuiService:GetGuiInset()
+			if not insideGui(card, mp) and not (pop.anchor and insideGui(pop.anchor, mp)) then
+				pop.close()
+			end
+		end
+	end)
+
+	function pop.close()
+		pop.open = false
+		dragSV, dragHue = false, false
+		if hexBox:IsFocused() then hexBox:ReleaseFocus() end
+	end
+
+	local win = self
+	self._animators[#self._animators + 1] = function(_, realDt)
+		if not card.Parent then return true end
+		if pop.open and not win.Visible then pop.close() end
+		local rdt = realDt or 1 / 60
+		pop.t = math.clamp(pop.t + (pop.open and rdt / 0.18 or -rdt / 0.12), 0, 1)
+		card.Visible = pop.t > 0.01
+		if card.Visible then
+			local a = pop.open and math.clamp(pop.t * 1.5, 0, 1) or easeOutCubic(pop.t)
+			scale.Scale = pop.open and lerp(0.95, 1, easeOutBack(pop.t, 1.3)) or lerp(0.97, 1, pop.t)
+			for _, f in ipairs(pop.fades) do f[1][f[2]] = 1 - (1 - f[3]) * a end
+			card.BackgroundTransparency = 1 - (1 - (win.LiquidGlass and 0.1 or 0)) * a
+		end
+		return false
+	end
+
+	pop.card, pop.refresh = card, refresh
+	self._colorPopup = pop
+	return pop
+end
+
+function WindowMT:_openColorPopup(anchor, target)
+	local pop = self:_ensureColorPopup()
+	local same = pop.open and pop.target == target
+	pop.target, pop.anchor = target, anchor
+	if same then pop.close(); return end
+
+	-- Place below the swatch, right-aligned; flip above if it would leave the screen.
+	-- AbsolutePosition excludes the top-bar inset; this ScreenGui ignores it, so add it back.
+	local inset = GuiService:GetGuiInset()
+	local ap, as = anchor.AbsolutePosition, anchor.AbsoluteSize
+	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+	local x = math.clamp(ap.X + as.X - POPUP_W, 8, math.max(8, vp.X - POPUP_W - 8))
+	local below = ap.Y + inset.Y + as.Y + 6
+	local y = below
+	if below + POPUP_H > vp.Y - 8 then y = ap.Y + inset.Y - POPUP_H - 6 end
+	if y < 8 then y = 8 end
+	pop.card.Position = UDim2.fromOffset(x, y)
+
+	local h, s, v = target.Value:ToHSV()
+	pop.h, pop.s, pop.v = h, s, v
+	pop.refresh(false)
+	pop.open = true
+end
+
+-- Attach one swatch to a widget row; widgets call this from :AddColor
+function WindowMT:_attachSwatch(owner, row, rightInset, opts, onReserve)
+	opts = opts or {}
+	local T = self.Theme
+	if not owner._swatchHolder then
+		local holder = create("Frame", {
+			Name = "Swatches",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -rightInset, 0.5, 0),
+			Size = UDim2.fromOffset(0, 16),
+			AutomaticSize = Enum.AutomaticSize.X,
+			ZIndex = 8,
+		}, row)
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}, holder)
+		owner._swatchHolder = holder
+		owner._swatchCount = 0
+	end
+	owner._swatchCount += 1
+	local n = owner._swatchCount
+	if onReserve then onReserve(rightInset + n * 22 + 6) end
+
+	local initial = opts.Default
+	if type(initial) == "string" then initial = hexToColor(initial) end
+	if typeof(initial) ~= "Color3" then initial = T.Accent end
+
+	local sw = create("TextButton", {
+		Name = "Swatch" .. n,
+		AutoButtonColor = false,
+		Text = "",
+		Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = initial,
+		LayoutOrder = n,
+		ZIndex = 9,
+	}, owner._swatchHolder)
+	addCorner(sw, 4)
+	local st = addStroke(sw, T.BorderDefault, 1)
+
+	local cb = opts.Callback or function() end
+	local swatch = { Value = initial }
+	function swatch:Get() return self.Value end
+	function swatch:GetHex() return colorToHex(self.Value) end
+	function swatch:Set(c)
+		if type(c) == "string" then c = hexToColor(c) end
+		if typeof(c) ~= "Color3" or c == self.Value then return end
+		self.Value = c
+		sw.BackgroundColor3 = c
+		cb(c, colorToHex(c))
+	end
+
+	sw.MouseEnter:Connect(function() st.Color = T.TextSecondary end)
+	sw.MouseLeave:Connect(function() st.Color = T.BorderDefault end)
+	sw.MouseButton1Click:Connect(function() self:_openColorPopup(sw, swatch) end)
+	if opts.Tooltip then self:_attachTooltip(sw, opts.Tooltip) end
+	self:_registerFlag(opts.Flag, swatch, "color")
+	return swatch
+end
+
+--============================================================================--
 --  v3.3 Widgets: Label, Paragraph, Divider, Progress Bar, Segmented
 --============================================================================--
 
@@ -4777,6 +5114,14 @@ function SectionMT:AddLabel(opts)
 		ZIndex = 6,
 	}, self._holder)
 	local obj = { Value = lbl.Text, _root = lbl, _searchText = lbl.Text }
+	local labelPad
+	function obj:AddColor(colorOpts)
+		return self._win:_attachSwatch(obj, lbl, 0, colorOpts, function(reserve)
+			labelPad = labelPad or create("UIPadding", {}, lbl)
+			labelPad.PaddingRight = UDim.new(0, reserve)
+		end)
+	end
+	obj._win = self._window
 	function obj:Get() return self.Value end
 	function obj:Set(text)
 		self.Value = tostring(text or "")
