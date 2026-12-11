@@ -561,7 +561,7 @@ Section:AddDropdown({ Text = "Box Style", Options = { "Corners", "Full" }, Defau
 ```
 
 **Settings you can change with `Preview:Set(name, value)`:**
-* **On/off switches:** `Enabled`, `Box`, `BoxFill`, `Chams`, `Skeleton`, `HealthBar`, `ArmorBar`, `NameTag`, `Distance`, `Weapon`, `Tracer`, `HeadDot`, `Flags`
+* **On/off switches:** `Enabled`, `Box`, `BoxFill`, `Chams`, `Skeleton`, `HealthBar`, `ArmorBar`, `NameTag`, `Distance`, `Weapon`, `Tracer`, `HeadDot`
 * **Other values:** `BoxStyle` (`"Corners"` / `"Full"`), `Color`, `ChamsColor`, `Health`, `Armor`, `TargetName`, `WeaponName`, `DistMeters`
 
 Change several at once with `Preview:SetState({ Box = false, Tracer = true })`. Drag the preview to rotate the avatar.
@@ -631,7 +631,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
 | `Ketamine.Themes` | Table of named themes |
 | `Ketamine.Fonts` | Font presets; add your own by name |
-| `Ketamine.Version` | Version string, e.g. `"3.6.0"` |
+| `Ketamine.Version` | Version string, e.g. `"3.7.0"` |
 
 ### Window
 
@@ -685,6 +685,10 @@ All widgets also accept `Tooltip`.
 ---
 
 ## Changelog
+
+**v3.7.0**
+* **Logo:** drawn with anti-aliased `Path2D` lines (rings as closed shapes), so it stays clean at small sizes; the watermark shows the full ketamine formula again. Executors without `Path2D` fall back to the previous line drawing.
+* **ESP preview:** removed the status flags (VISIBLE / ARMOR / MOVING) and the "3D · DRAG" badge.
 
 **v3.6.0**
 * **Icons:** all icons are now [Tabler](https://molto.pages.dev/icons/#tabler) icons; new names `settings`, `code`, `keyboard`, `typography`, `sparkles`.

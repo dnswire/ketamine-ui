@@ -1,5 +1,5 @@
 --[[
-    Ketamine UI Framework v3.6.0 — Full Feature Example
+    Ketamine UI Framework v3.7.0 — Full Feature Example
     Loads the library from github.com/dnswire/ketamine-ui (main branch).
 --]]
 
@@ -329,12 +329,6 @@ EspOpts:AddCheckbox({
 	Text     = "Head Reticle",
 	Default  = true,
 	Callback = function(v) Preview:Set("HeadDot", v) end,
-})
-EspOpts:AddCheckbox({
-	Flag     = "esp.flags",
-	Text     = "Status Flags",
-	Default  = true,
-	Callback = function(v) Preview:Set("Flags", v) end,
 })
 
 -- Example: Integrating ANY custom ESP type onto the 3D Preview via RegisterLayer

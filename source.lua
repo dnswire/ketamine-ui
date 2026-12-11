@@ -1,5 +1,5 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.6.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.7.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
@@ -28,7 +28,7 @@ local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.6.0",
+	Version = "3.7.0",
 	Author  = "Ketamine UI",
 }
 
@@ -462,7 +462,11 @@ local KETAMINE_MOLECULE = {
 	},
 }
 
-local function buildKetamineLogo(parent, width, height, color, strokeWidth, detailLevel, zIndex, labelColor)
+-- Path2D.Transparency is locked to Roblox's own scripts, so Path2D lines fade by
+-- blending their colour into the background behind them (recorded here per path)
+local PATH_BG = setmetatable({}, { __mode = "k" })
+
+local function buildKetamineLogo(parent, width, height, color, strokeWidth, detailLevel, zIndex, labelColor, bgColor)
 	local M = KETAMINE_MOLECULE
 	local showLabels = (detailLevel == "splash")
 	local z = zIndex or 2
@@ -503,12 +507,10 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 	end
 
 	local strokes, dots, labels = {}, {}, {} -- strokes are in draw order (used by SetReveal)
-	-- Whole-pixel widths: fractional widths render unevenly between straight and diagonal bonds
-	local lineW = math.max(1, math.floor(strokeWidth + 0.5))
-	local function line(x1, y1, x2, y2)
-		strokes[#strokes + 1] = drawSegment(container, x1, y1, x2, y2, lineW, color, z + 1, 0)
-	end
 
+	-- Collect every line first, then draw. Path2D gives smooth anti-aliased lines and
+	-- lets a ring be one closed shape (clean joins); executors without it fall back to frames.
+	local segs, extras = {}, {}
 	local kekule = {}
 	for _, i in ipairs(M.Kekule or {}) do kekule[i] = true end
 	local ringCx, ringCy = pt(M.Aromatic[1], M.Aromatic[2])
@@ -519,7 +521,7 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 		if kekule[bi] then
 			-- inner line of an aromatic double bond: both ends pulled toward the ring centre
 			local k = 0.26
-			line(x1 + (ringCx - x1) * k, y1 + (ringCy - y1) * k, x2 + (ringCx - x2) * k, y2 + (ringCy - y2) * k)
+			extras[#extras + 1] = { x1 + (ringCx - x1) * k, y1 + (ringCy - y1) * k, x2 + (ringCx - x2) * k, y2 + (ringCy - y2) * k }
 		end
 		if showLabels and nearAtom(x2, y2) then x2, y2 = trimEnd(x1, y1, x2, y2) end
 		if showLabels and nearAtom(x1, y1) then x1, y1 = trimEnd(x2, y2, x1, y1) end
@@ -527,11 +529,62 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 			local L = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
 			local off = bondLen * 0.11
 			local px, py = -(y2 - y1) / L * off, (x2 - x1) / L * off
-			line(x1 + px, y1 + py, x2 + px, y2 + py)
-			line(x1 - px, y1 - py, x2 - px, y2 - py)
+			extras[#extras + 1] = { x1 + px, y1 + py, x2 + px, y2 + py }
+			extras[#extras + 1] = { x1 - px, y1 - py, x2 - px, y2 - py }
 		else
-			line(x1, y1, x2, y2)
+			segs[#segs + 1] = { x1, y1, x2, y2 }
 		end
+	end
+
+	local hasPath = typeof(Path2DControlPoint) == "table" or typeof(Path2DControlPoint) == "userdata"
+	if hasPath then
+		hasPath = pcall(function() create("Path2D", {}, nil):Destroy() end)
+	end
+
+	local function same(ax, ay, bx2, by2) return math.abs(ax - bx2) < 0.01 and math.abs(ay - by2) < 0.01 end
+	local function drawPath(points, closed)
+		local path = create("Path2D", {
+			Thickness = strokeWidth,
+			Color3 = color,
+			Closed = closed,
+			ZIndex = z + 1,
+		}, container)
+		PATH_BG[path] = bgColor or Color3.new(0, 0, 0)
+		local cps = {}
+		for i, q in ipairs(points) do cps[i] = Path2DControlPoint.new(UDim2.fromOffset(q[1], q[2])) end
+		path:SetControlPoints(cps)
+		strokes[#strokes + 1] = path
+	end
+
+	if hasPath then
+		-- Merge consecutive bonds that share an end into polylines; closed loops become rings
+		local poly = nil
+		local function flush()
+			if not poly then return end
+			local n = #poly
+			if n > 3 and same(poly[1][1], poly[1][2], poly[n][1], poly[n][2]) then
+				table.remove(poly)
+				drawPath(poly, true)
+			else
+				drawPath(poly, false)
+			end
+			poly = nil
+		end
+		for _, g in ipairs(segs) do
+			if poly and same(poly[#poly][1], poly[#poly][2], g[1], g[2]) then
+				poly[#poly + 1] = { g[3], g[4] }
+			else
+				flush()
+				poly = { { g[1], g[2] }, { g[3], g[4] } }
+			end
+		end
+		flush()
+		for _, g in ipairs(extras) do drawPath({ { g[1], g[2] }, { g[3], g[4] } }, false) end
+	else
+		-- Fallback: rotated frames need whole-pixel widths to look even
+		local lineW = math.max(1, math.floor(strokeWidth + 0.5))
+		for _, g in ipairs(segs) do strokes[#strokes + 1] = drawSegment(container, g[1], g[2], g[3], g[4], lineW, color, z + 1, 0) end
+		for _, g in ipairs(extras) do strokes[#strokes + 1] = drawSegment(container, g[1], g[2], g[3], g[4], lineW, color, z + 1, 0) end
 	end
 
 	-- Heteroatom labels only on the large splash mark; small marks are pure skeletal lines
@@ -551,13 +604,21 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 		end
 	end
 
-	local baseTr, reveal = 0, 1
+	local baseTr, reveal, curColor = 0, 1, color
+	local bg = bgColor or Color3.new(0, 0, 0)
 	local function apply()
 		local n = #strokes
 		for i, st in ipairs(strokes) do
 			local k = math.clamp(reveal * n - (i - 1), 0, 1) -- bonds appear one after another
 			local tr = 1 - (1 - baseTr) * k
-			if st:IsA("UIStroke") then st.Transparency = tr else st.BackgroundTransparency = tr end
+			if st:IsA("Path2D") then
+				st.Color3 = curColor:Lerp(bg, tr)
+				st.Visible = tr < 0.995
+			elseif st:IsA("UIStroke") then
+				st.Transparency = tr
+			else
+				st.BackgroundTransparency = tr
+			end
 		end
 		local tail = math.clamp((reveal - 0.85) / 0.15, 0, 1) -- atoms land last
 		local trTail = 1 - (1 - baseTr) * tail
@@ -568,9 +629,12 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 	return {
 		Container = container,
 		SetColor = function(_, c)
+			curColor = c
 			for _, st in ipairs(strokes) do
-				if st:IsA("UIStroke") then st.Color = c else st.BackgroundColor3 = c end
+				if st:IsA("UIStroke") then st.Color = c
+				elseif not st:IsA("Path2D") then st.BackgroundColor3 = c end
 			end
+			apply()
 			for _, d in ipairs(dots) do d.BackgroundColor3 = c end
 			if not labelColor then
 				for _, l in ipairs(labels) do l.TextColor3 = c end
@@ -615,6 +679,7 @@ local TABLER_ICONS = {
 	["keyboard"]     = { 3, 100, 550 },
 	["typography"]   = { 4, 675, 600 },
 	["sparkles"]     = { 4, 825, 0 },
+	["hexagons"]     = { 3, 425, 50 },
 }
 -- Short names kept for compatibility (AddTab("General", "sliders") etc.)
 local ICON_ALIASES = {
@@ -1118,7 +1183,7 @@ function Ketamine:CreateWindow(opts)
 	addCorner(emblemCard, 11)
 	local emblemStroke = addStroke(emblemCard, T.Accent, 1, 0.68)
 
-	local headerMol = buildKetamineLogo(emblemCard, 40, 31, T.Accent, 1.4, "header", 6)
+	local headerMol = buildKetamineLogo(emblemCard, 40, 31, T.Accent, 1.4, "header", 6, nil, T.Sidebar:Lerp(T.Accent, 0.08))
 	headerMol.Container.AnchorPoint = Vector2.new(0.5, 0.5)
 	headerMol.Container.Position = UDim2.fromScale(0.5, 0.5)
 	win:_onAccent(function(c)
@@ -1411,7 +1476,7 @@ function Ketamine:CreateWindow(opts)
 	end
 
 	-- Faint skeletal-formula watermark bleeding off the bottom-right corner
-	local watermark = buildKetamineLogo(body, 300, 232, T.Accent, 1.4, "header", 1)
+	local watermark = buildKetamineLogo(body, 300, 232, T.Accent, 1.4, "header", 1, nil, T.Shell)
 	watermark.Container.Name = "Watermark"
 	watermark.Container.AnchorPoint = Vector2.new(1, 1)
 	watermark.Container.Position = UDim2.new(1, 40, 1, 30)
@@ -1469,7 +1534,7 @@ function Ketamine:CreateWindow(opts)
 		}),
 	}, splashGlow)
 
-	local splashMol = buildKetamineLogo(splash, 176, 136, T.Accent, 1.8, "splash", 62, T.TextPrimary)
+	local splashMol = buildKetamineLogo(splash, 176, 136, T.Accent, 1.8, "splash", 62, T.TextPrimary, T.Shell)
 	splashMol.Container.AnchorPoint = Vector2.new(0.5, 0)
 	splashMol.Container.Position = UDim2.new(0.5, 0, 0, 18)
 	splashMol:SetReveal(0)
@@ -1547,6 +1612,10 @@ function Ketamine:CreateWindow(opts)
 						snap[#snap + 1] = { inst = inst, prop = "ImageTransparency", base = inst.ImageTransparency }
 					end
 				end
+			elseif inst:IsA("Path2D") then
+				if inst.Visible then
+					snap[#snap + 1] = { inst = inst, prop = "__path", base = inst.Color3, bg = PATH_BG[inst] or T.Shell }
+				end
 			elseif inst:IsA("UIStroke") then
 				if inst.Transparency < 0.999 then
 					snap[#snap + 1] = { inst = inst, prop = "Transparency", base = inst.Transparency }
@@ -1567,7 +1636,12 @@ function Ketamine:CreateWindow(opts)
 		for i = 1, #snap do
 			local rec = snap[i]
 			if rec.inst and rec.inst.Parent then
-				rec.inst[rec.prop] = lerp(1, rec.base, alpha)
+				if rec.prop == "__path" then
+					rec.inst.Color3 = rec.bg:Lerp(rec.base, alpha)
+					rec.inst.Visible = alpha > 0.02
+				else
+					rec.inst[rec.prop] = lerp(1, rec.base, alpha)
+				end
 			end
 		end
 	end
@@ -3497,34 +3571,6 @@ function SectionMT:AddESPPreview(opts)
 	local cam = create("Camera", { Name = "PreviewCamera", FieldOfView = 38 }, viewport)
 	viewport.CurrentCamera = cam
 
-	-- Top-left 3D LIVE · DRAG badge (keeps bottom 100% clear for weapon/distance/tracer)
-	local livePill = create("Frame", {
-		Position = UDim2.fromOffset(8, 8),
-		Size = UDim2.fromOffset(92, 18),
-		BackgroundColor3 = T.Card,
-		ZIndex = 16,
-	}, stage)
-	addCorner(livePill, 4)
-	addStroke(livePill, T.BorderSubtle, 1)
-	local liveDot = create("Frame", {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 6, 0.5, 0),
-		Size = UDim2.fromOffset(6, 6),
-		BackgroundColor3 = T.Success,
-		ZIndex = 17,
-	}, livePill)
-	addPill(liveDot)
-	create("TextLabel", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(15, 0),
-		Size = UDim2.new(1, -18, 1, 0),
-		Text = "3D · DRAG",
-		Font = T.FontMono,
-		TextSize = 10,
-		TextColor3 = T.TextSecondary,
-		ZIndex = 17,
-	}, livePill)
-
 	-- Top-right "Sim Damage" button
 	local simBtn = create("TextButton", {
 		AutoButtonColor = false,
@@ -3659,27 +3705,6 @@ function SectionMT:AddESPPreview(opts)
 		TextColor3 = T.TextSecondary,
 		ZIndex = 13,
 	}, overlay)
-
-	-- (8) Right-side Flags Stack
-	local flagsCol = create("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(52, 60),
-		ZIndex = 13,
-	}, overlay)
-	create("UIListLayout", { Padding = UDim.new(0, 2) }, flagsCol)
-	local flagLabels = {}
-	for _, fl in ipairs({ "VISIBLE", "ARMOR", "MOVING" }) do
-		flagLabels[#flagLabels + 1] = create("TextLabel", {
-			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, 10),
-			Text = fl,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Font = T.FontMono,
-			TextSize = 10,
-			TextColor3 = T.TextMuted,
-			ZIndex = 13,
-		}, flagsCol)
-	end
 
 	-- (9) Snapline Tracer
 	local tracerSeg = create("Frame", {
@@ -3926,8 +3951,6 @@ function SectionMT:AddESPPreview(opts)
 		weaponLbl.Visible = en and (#bottomParts > 0)
 		weaponLbl.Text = table.concat(bottomParts, "  ·  ")
 
-		flagsCol.Visible = en and state.Flags
-		for _, fl in ipairs(flagLabels) do fl.TextColor3 = col:Lerp(T.TextMuted, 0.35) end
 
 		tracerSeg.Visible = en and state.Tracer
 		tracerSeg.BackgroundColor3 = col
@@ -4061,7 +4084,6 @@ function SectionMT:AddESPPreview(opts)
 		if not stage.Parent then return true end
 		local dt = realDt or 1 / 60
 		pulseT += dt
-		liveDot.BackgroundTransparency = 0.25 + 0.35 * math.sin(pulseT * 3.5)
 
 		-- Skip heavy 3D projection when tab or window isn't visible
 		if not win.Visible or not stage.Visible then return false end
@@ -4161,7 +4183,6 @@ function SectionMT:AddESPPreview(opts)
 		local centerX = bx + bw * 0.5
 		nameLbl.Position = UDim2.fromOffset(centerX, by - 4)
 		weaponLbl.Position = UDim2.fromOffset(centerX, by + bh + (state.ArmorBar and 10 or 5))
-		flagsCol.Position = UDim2.fromOffset(bx + bw + 6, by)
 
 		if tracerSeg.Visible then
 			updateSegment2D(tracerSeg, Vector2.new(sw * 0.5, sh), Vector2.new(centerX, by + bh), 1.3)
@@ -4748,8 +4769,7 @@ function WindowMT:SetWatermark(textOrEnabled)
 			ZIndex = 66,
 		}, frame)
 		addCorner(tile, 6)
-		-- Lines must stay >= ~1.2px: Roblox drops sub-pixel frames, which hid the mark
-		local mark = buildKetamineLogo(tile, 22, 17, T.Accent, 1.2, "header", 67)
+		local mark = buildKetamineLogo(tile, 22, 17, T.Accent, 1.25, "header", 67, nil, T.Card:Lerp(T.Accent, 0.12))
 		mark.Container.AnchorPoint = Vector2.new(0.5, 0.5)
 		mark.Container.Position = UDim2.fromScale(0.5, 0.5)
 		local text = create("TextLabel", {
@@ -4800,7 +4820,7 @@ function WindowMT:_buildMobileButton()
 	}, self._gui)
 	addCorner(btn, 14)
 	local stroke = addStroke(btn, T.Accent, 1, 0.55)
-	local mark = buildKetamineLogo(btn, 40, 31, T.Accent, 1.3, "header", 91)
+	local mark = buildKetamineLogo(btn, 40, 31, T.Accent, 1.3, "header", 91, nil, T.Card)
 	mark.Container.AnchorPoint = Vector2.new(0.5, 0.5)
 	mark.Container.Position = UDim2.fromScale(0.5, 0.5)
 	self:_onAccent(function(c) stroke.Color = c; mark:SetColor(c) end)
