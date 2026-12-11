@@ -3,9 +3,10 @@
     Loads the library through the key loader (github.com/dnswire/ketamine-ui).
 --]]
 
--- Your access key. The loader sends it to the auth server, which returns the
--- library only for a valid key. The "?v=" query always fetches a fresh loader.
-getgenv().KETAMINE_KEY = getgenv().KETAMINE_KEY or "PASTE-YOUR-KEY-HERE"
+-- The loader opens a key window: paste your access key and the Ketamine splash
+-- plays into the UI. To skip the window, set your key first:
+--   getgenv().KETAMINE_KEY = "KTM-..."
+-- The "?v=" query always fetches a fresh loader.
 local LOADER_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
 local Ketamine = loadstring(game:HttpGet(LOADER_URL .. "?v=" .. tostring(os.time())))()
 

@@ -13,8 +13,7 @@
 local PACE = 1.0
 local LOOP = false
 
--- Your access key (the loader checks it with the auth server before the library loads)
-getgenv().KETAMINE_KEY = getgenv().KETAMINE_KEY or "PASTE-YOUR-KEY-HERE"
+-- The loader opens a key window (or uses getgenv().KETAMINE_KEY if you set one)
 local LOADER_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
 local Ketamine = loadstring(game:HttpGet(LOADER_URL .. "?v=" .. tostring(os.time())))()
 

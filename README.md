@@ -38,11 +38,9 @@ A self-contained UI library for **Roblox Luau**. One `loadstring` gives you a po
 
 ## Quick start
 
-Ketamine UI loads through a key loader: you need an access key from the owner. Paste this into your executor, put your key in, and run it:
+Ketamine UI loads through a key loader: you need an access key from the owner. Run this, paste your key into the key window, and press **Continue**. Once the key is accepted, the Ketamine loading animation plays into your UI:
 
 ```lua
-getgenv().KETAMINE_KEY = "KTM-your-key"
-
 local Ketamine = loadstring(game:HttpGet(
 	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
 ))()
@@ -626,18 +624,20 @@ Your function runs every frame. If it errors, the library warns once in the cons
 
 The library isn't loaded straight from GitHub. `loader.lua` sends your key to the Ketamine auth server, which returns the library only for a valid key:
 
-* **Set your key first:** `getgenv().KETAMINE_KEY = "KTM-..."`, then load `loader.lua`.
+* **Key window:** with no key set, the loader opens a small window. Paste your key and press **Continue** (or Enter). Wrong, expired or revoked keys show the reason right there.
+* **Remember this key** (on by default) saves it as `ketamine_key.txt` in your executor's folder, so next time the window checks it automatically.
+* **Skip the window:** set `getgenv().KETAMINE_KEY = "KTM-..."` before loading. The window only opens if that key is rejected.
 * **Only the key is sent.** Nothing about you or your game is collected.
 * **Your executor needs a `request` function** (`request`, `http_request` or `syn.request`). `HttpGet` alone can't send the key.
 
 | Message | Meaning |
 | :--- | :--- |
-| `no access key` | `KETAMINE_KEY` isn't set |
-| `invalid or revoked key` | The key is wrong, or the owner revoked it |
-| `too many attempts` | Too many wrong keys from your connection; wait a minute |
-| `couldn't reach the auth server` | No connection to the server; try again later |
+| `That key isn't valid.` | The key is wrong |
+| `That key has expired.` / `has been revoked.` | Ask the owner for a new key |
+| `Too many attempts.` | Too many wrong keys from your connection; wait a minute |
+| `Couldn't reach the server.` | No connection to the server; try again later |
 
-**Discord-locked keys.** If your key is linked to a Discord account, the first load copies a verification link to your clipboard (and prints it in the console). Open it, sign in with the Discord account the key is linked to, and the UI loads. A token saved as `ketamine_trust.txt` in your executor's folder skips the check for 24 hours. If someone else has your key, they can't get past this step.
+**Discord-locked keys.** If your key is linked to a Discord account, the key window switches to **Verify with Discord** and copies the verification link to your clipboard. Open it, sign in with the Discord account the key is linked to, and the UI loads. A token saved as `ketamine_trust.txt` in your executor's folder skips the check for 24 hours. If someone else has your key, they can't get past this step.
 
 ## Troubleshooting
 
