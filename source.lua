@@ -1,13 +1,13 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.1.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.2.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
---    • Monochrome Obsidian default palette with live accent customization
+--    • Obsidian palette with signature Clinical Mint accent (live customizable)
 --    • Toggleable Apple-style Liquid Glass mode (translucent frosted surfaces,
 --      diagonal refraction sheen, luminous top-edge rim highlights & blur)
---    • High-detail IUPAC Ketamine (C13H16ClNO) molecular logo with stereo
---      chiral wedge, heteroatom nodes, aromatic resonance & blueprint accents
+--    • Monoline skeletal-formula logo of ketamine (C13H16ClNO), drawn from
+--      real hexagon geometry, with a bond-by-bond draw-in on the splash
 --    • Spacious 780x540 layout with dedicated Left Sidebar navigation
 --    • Default open/close keybind: K (automatically ignored while typing)
 --    • Modular Interactive ESP Preview Studio (Box/Corners/Fill, Chams,
@@ -27,7 +27,7 @@ local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.1.0",
+	Version = "3.2.0",
 	Author  = "Ketamine UI",
 }
 
@@ -50,9 +50,9 @@ Ketamine.DefaultTheme = {
 	BorderDefault = Color3.fromRGB(48, 48, 58),    -- #30303A
 	NavBorder     = Color3.fromRGB(54, 54, 66),    -- #363642
 
-	-- Default Monochrome Platinum Accent
-	Accent        = Color3.fromRGB(238, 238, 242), -- #EEEEF2
-	AccentDeep    = Color3.fromRGB(164, 164, 176), -- #A4A4B0
+	-- Signature Clinical Mint Accent
+	Accent        = Color3.fromRGB(94, 234, 212),  -- #5EEAD4
+	AccentDeep    = Color3.fromRGB(56, 178, 160),  -- #38B2A0
 	Success       = Color3.fromRGB(74, 222, 128),  -- #4ADE80
 	Warning       = Color3.fromRGB(251, 191, 36),  -- #FBBF24
 	Danger        = Color3.fromRGB(244, 63, 94),   -- #F43F5E
@@ -75,8 +75,8 @@ Ketamine.DefaultTheme = {
 
 -- Preset palette (Monochrome Platinum is default #1)
 local ACCENT_PRESETS = {
-	Color3.fromRGB(238, 238, 242), -- Monochrome Platinum (Default)
-	Color3.fromRGB(94, 234, 212),  -- Clinical Mint
+	Color3.fromRGB(94, 234, 212),  -- Clinical Mint (Default)
+	Color3.fromRGB(238, 238, 242), -- Monochrome Platinum
 	Color3.fromRGB(96, 165, 250),  -- Ice Blue
 	Color3.fromRGB(167, 139, 250), -- Soft Violet
 	Color3.fromRGB(251, 113, 133), -- Rose
@@ -315,21 +315,53 @@ local function drawSegment(parent, x1, y1, x2, y2, thickness, color, zIndex, tra
 end
 
 --============================================================================--
---  High-Detail IUPAC Ketamine (C13H16ClNO) Molecular Logo Renderer
---  Features:
---    • Exact 2-(2-chlorophenyl)-2-(methylamino)cyclohexan-1-one geometry
---    • Aromatic benzene resonance double bonds + inner subtle ring halo
---    • Tapering stereochemical chiral wedge bond (C2 -> HN)
---    • Crisp vertex joint nodes + highlighted chiral center ring at C2
---    • Heteroatom labels (Cl, HN, CH3, O) on detailed & header modes
+--  Ketamine Skeletal-Formula Logo
+--  2-(2-chlorophenyl)-2-(methylamino)cyclohexan-1-one, monoline style:
+--  uniform stroke, round caps, aromatic ring as an inner circle, C=O as a
+--  true double bond. "splash" detail labels O / NH / Cl; "header" detail
+--  marks them as solid atom dots (readable at 36px).
+--  Geometry is generated from regular hexagons with unit bond length.
 --============================================================================--
 
-local function buildKetamineLogo(parent, width, height, color, strokeWidth, detailLevel, zIndex)
-	-- detailLevel: "splash" (full labels + chiral halo + nodes) | "header" (crisp emblem + nodes + wedge + micro-atoms)
-	local sx, sy = width / 160, height / 120
-	local isSplash = (detailLevel == "splash")
-	local showLabels = isSplash or (width >= 52)
+local KETAMINE_MOLECULE = {
+	Aspect = 1.2899,
+	-- {x1, y1, x2, y2, kind} in 0..1 box space; kind: "ring" | "single" | "double"
+	Bonds = {
+		{ 0.7718, 0.3267, 0.9343, 0.4477, "ring" },
+		{ 0.9343, 0.4477, 0.9343, 0.6898, "ring" },
+		{ 0.9343, 0.6898, 0.7718, 0.8108, "ring" },
+		{ 0.7718, 0.8108, 0.6094, 0.6898, "ring" },
+		{ 0.6094, 0.6898, 0.6094, 0.4477, "ring" },
+		{ 0.6094, 0.4477, 0.7718, 0.3267, "ring" },
+		{ 0.4281, 0.5104, 0.3796, 0.7442, "ring" },
+		{ 0.3796, 0.7442, 0.1983, 0.8068, "ring" },
+		{ 0.1983, 0.8068, 0.0657, 0.6357, "ring" },
+		{ 0.0657, 0.6357, 0.1142, 0.4019, "ring" },
+		{ 0.1142, 0.4019, 0.2955, 0.3392, "ring" },
+		{ 0.2955, 0.3392, 0.4281, 0.5104, "ring" },
+		{ 0.6094, 0.4477, 0.4281, 0.5104, "single" },
+		{ 0.7718, 0.3267, 0.7718, 0.0847, "double" },
+		{ 0.6094, 0.4477, 0.5608, 0.214, "single" },
+		{ 0.5608, 0.214, 0.3796, 0.1513, "single" },
+		{ 0.3796, 0.7442, 0.5122, 0.9153, "single" },
+	},
+	Aromatic = { 0.2469, 0.573 }, -- phenyl centre; circle radius = 0.56 x bond length
+	Atoms = {
+		{ 0.7718, 0.0847, "O" },
+		{ 0.5608, 0.214, "NH" },
+		{ 0.5122, 0.9153, "Cl" },
+	},
+}
+
+local function buildKetamineLogo(parent, width, height, color, strokeWidth, detailLevel, zIndex, labelColor)
+	local M = KETAMINE_MOLECULE
+	local showLabels = (detailLevel == "splash")
 	local z = zIndex or 2
+
+	local dw = math.min(width, height * M.Aspect)
+	local dh = dw / M.Aspect
+	local ox, oy = (width - dw) * 0.5, (height - dh) * 0.5
+	local function pt(x, y) return ox + x * dw, oy + y * dh end
 
 	local container = create("Frame", {
 		Name = "KetamineMolecule",
@@ -338,176 +370,124 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 		ZIndex = z,
 	}, parent)
 
-	local solidParts = {}
-	local softParts  = {}
-	local ringStrokes = {}
-	local textLabels = {}
+	local b1 = M.Bonds[1]
+	local ax, ay = pt(b1[1], b1[2])
+	local bx, by = pt(b1[3], b1[4])
+	local bondLen = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+	local gap = showLabels and bondLen * 0.42 or 0
 
-	local function bond(x1, y1, x2, y2, thMult, soft)
-		local seg = drawSegment(
-			container,
-			x1 * sx, y1 * sy,
-			x2 * sx, y2 * sy,
-			strokeWidth * (thMult or 1),
-			color,
-			z + 1,
-			soft and 0.42 or 0
-		)
-		if soft then softParts[#softParts + 1] = seg else solidParts[#solidParts + 1] = seg end
-		return seg
+	local atomPts = {}
+	for i, at in ipairs(M.Atoms) do
+		local x, y = pt(at[1], at[2])
+		atomPts[i] = { x, y, at[3] }
 	end
-
-	local function nodeDot(x, y, diam, isRing)
-		local f = create("Frame", {
-			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(x * sx, y * sy),
-			Size = UDim2.fromOffset(diam * sx, diam * sx),
-			BackgroundColor3 = color,
-			BackgroundTransparency = isRing and 1 or 0,
-			ZIndex = z + 2,
-		}, container)
-		addPill(f)
-		if isRing then
-			local st = addStroke(f, color, math.max(1, strokeWidth * 0.7), 0.35)
-			ringStrokes[#ringStrokes + 1] = st
-		else
-			solidParts[#solidParts + 1] = f
+	local function nearAtom(x, y)
+		for _, at in ipairs(atomPts) do
+			if math.abs(at[1] - x) < 0.5 and math.abs(at[2] - y) < 0.5 then return true end
 		end
-		return f
+		return false
+	end
+	local function trimEnd(x1, y1, x2, y2)
+		local L = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+		local t = (L - gap) / L
+		return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
 	end
 
-	-- Optional subtle benzene aromatic resonance ring inside left phenyl hexagon
-	local aroRing = create("Frame", {
+	local strokes, dots, labels = {}, {}, {} -- strokes are in draw order (used by SetReveal)
+	local function line(x1, y1, x2, y2)
+		strokes[#strokes + 1] = drawSegment(container, x1, y1, x2, y2, strokeWidth, color, z + 1, 0)
+	end
+
+	for _, b in ipairs(M.Bonds) do
+		local x1, y1 = pt(b[1], b[2])
+		local x2, y2 = pt(b[3], b[4])
+		if showLabels and nearAtom(x2, y2) then x2, y2 = trimEnd(x1, y1, x2, y2) end
+		if showLabels and nearAtom(x1, y1) then x1, y1 = trimEnd(x2, y2, x1, y1) end
+		if b[5] == "double" then
+			local L = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+			local off = bondLen * 0.11
+			local px, py = -(y2 - y1) / L * off, (x2 - x1) / L * off
+			line(x1 + px, y1 + py, x2 + px, y2 + py)
+			line(x1 - px, y1 - py, x2 - px, y2 - py)
+		else
+			line(x1, y1, x2, y2)
+		end
+	end
+
+	-- Aromatic ring
+	local cx, cy = pt(M.Aromatic[1], M.Aromatic[2])
+	local r = bondLen * 0.56
+	local ring = create("Frame", {
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(44 * sx, 76 * sy),
-		Size = UDim2.fromOffset(22 * sx, 22 * sx),
-		ZIndex = z,
+		Position = UDim2.fromOffset(cx, cy),
+		Size = UDim2.fromOffset(r * 2, r * 2),
+		ZIndex = z + 1,
 	}, container)
-	addPill(aroRing)
-	ringStrokes[#ringStrokes + 1] = addStroke(aroRing, color, math.max(1, strokeWidth * 0.55), 0.68)
+	addPill(ring)
+	strokes[#strokes + 1] = addStroke(ring, color, strokeWidth, 0)
 
-	-- 1. Left 2-Chlorophenyl Hexagon (center = 44, 76; radius = 26)
-	-- Pointy-top vertices:
-	-- P0=(44,50), P1=(66.5,63), P2=(66.5,89), P3=(44,102), P4=(21.5,89), P5=(21.5,63)
-	bond(44.0, 50.0, 66.5, 63.0)
-	bond(66.5, 63.0, 66.5, 89.0)
-	bond(66.5, 89.0, 44.0, 102.0)
-	bond(44.0, 102.0, 21.5, 89.0)
-	bond(21.5, 89.0, 21.5, 63.0)
-	bond(21.5, 63.0, 44.0, 50.0)
-
-	-- Crisp Kekulé aromatic double bonds (inset cleanly)
-	bond(44.0, 56.2, 61.1, 66.1, 0.78, true)
-	bond(61.1, 85.9, 44.0, 95.8, 0.78, true)
-	bond(26.9, 85.9, 26.9, 66.1, 0.78, true)
-
-	-- 2. Ortho-Chlorine bond (P0 -> Cl)
-	bond(44.0, 50.0, 44.0, showLabels and 31.0 or 26.0)
-
-	-- 3. Bridge bond (P1 -> Chiral Carbon C2 at 89, 50)
-	bond(66.5, 63.0, 89.0, 50.0)
-
-	-- 4. Right Cyclohexan-1-one Hexagon (center = 111.5, 63; radius = 26)
-	-- C1=(111.5,37), C6=(134,50), C5=(134,76), C4=(111.5,89), C3=(89,76), C2=(89,50)
-	bond(111.5, 37.0, 134.0, 50.0)
-	bond(134.0, 50.0, 134.0, 76.0)
-	bond(134.0, 76.0, 111.5, 89.0)
-	bond(111.5, 89.0, 89.0, 76.0)
-	bond(89.0, 76.0, 89.0, 50.0)
-	bond(89.0, 50.0, 111.5, 37.0)
-
-	-- 5. Carbonyl double bond (=O at C1)
-	bond(109.0, 37.0, 109.0, showLabels and 20.5 or 16.0, 0.88)
-	bond(114.0, 37.0, 114.0, showLabels and 20.5 or 16.0, 0.88)
-
-	-- 6. Stereochemical Chiral Wedge Bond from C2 (89,50) -> HN (78,32)
-	-- Rendered as 4 tapering segments for crisp authentic wedge geometry!
-	local wx0, wy0 = 89.0, 50.0
-	local wx1, wy1 = showLabels and 80.5 or 76.5, showLabels and 36.0 or 30.0
-	local steps = 4
-	for i = 1, steps do
-		local t0 = (i - 1) / steps
-		local t1 = i / steps
-		local ax, ay = lerp(wx0, wx1, t0), lerp(wy0, wy1, t0)
-		local bx, by = lerp(wx0, wx1, t1), lerp(wy0, wy1, t1)
-		bond(ax, ay, bx, by, lerp(0.75, 2.05, t1))
-	end
-
-	-- Methyl stick from HN -> CH3
-	if showLabels then
-		bond(83.5, 22.0, 96.5, 14.5, 0.92)
-	else
-		bond(76.5, 30.0, 95.0, 16.0, 0.95)
-	end
-
-	-- 7. Structural Vertex Nodes & Chiral Center C2 Highlight Ring
-	nodeDot(89.0, 50.0, 5.2, false) -- Chiral center solid core
-	nodeDot(89.0, 50.0, 11.0, true) -- Chiral center orbital ring
-	nodeDot(44.0, 50.0, 3.6, false)
-	nodeDot(66.5, 63.0, 3.6, false)
-	nodeDot(111.5, 37.0, 3.6, false)
-	if isSplash then
-		nodeDot(21.5, 63.0, 3.0, false)
-		nodeDot(21.5, 89.0, 3.0, false)
-		nodeDot(44.0, 102.0, 3.0, false)
-		nodeDot(66.5, 89.0, 3.0, false)
-		nodeDot(134.0, 50.0, 3.0, false)
-		nodeDot(134.0, 76.0, 3.0, false)
-		nodeDot(111.5, 89.0, 3.0, false)
-		nodeDot(89.0, 76.0, 3.0, false)
-	end
-
-	-- 8. Crisp Heteroatom Labels
-	if showLabels then
-		local tSize = isSplash and 13 or math.clamp(math.floor(height * 0.21), 8, 11)
-		local atoms = isSplash and {
-			{ x = 44.0,  y = 21.5, txt = "Cl" },
-			{ x = 74.5,  y = 26.0, txt = "HN" },
-			{ x = 104.5, y = 11.5, txt = "Me" },
-			{ x = 111.5, y = 11.5, txt = "O"  },
-		} or {
-			{ x = 44.0,  y = 19.5, txt = "Cl" },
-			{ x = 74.5,  y = 25.0, txt = "N"  },
-			{ x = 111.5, y = 11.0, txt = "O"  },
-		}
-		-- Avoid overlap between Me and O on splash by nudging Me slightly left-up
-		if isSplash then
-			atoms[3].x = 97.0
-			atoms[3].y = 8.0
-			atoms[3].txt = "CH₃"
-			atoms[4].x = 115.5
-			atoms[4].y = 11.5
-		end
-		for _, a in ipairs(atoms) do
-			textLabels[#textLabels + 1] = create("TextLabel", {
+	-- Heteroatoms: labels on large marks, solid dots on small ones
+	for _, at in ipairs(atomPts) do
+		if showLabels then
+			labels[#labels + 1] = create("TextLabel", {
 				BackgroundTransparency = 1,
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(a.x * sx, a.y * sy),
-				Size = UDim2.fromOffset(30, 16),
-				Text = a.txt,
-				TextColor3 = color,
+				Position = UDim2.fromOffset(at[1], at[2]),
+				Size = UDim2.fromOffset(bondLen * 1.4, bondLen * 0.8),
+				Text = at[3],
+				TextColor3 = labelColor or color,
 				Font = Enum.Font.RobotoMono,
-				TextSize = tSize,
-				ZIndex = z + 3,
+				TextSize = math.max(9, math.floor(bondLen * 0.62 + 0.5)),
+				ZIndex = z + 2,
 			}, container)
+		else
+			local d = math.max(strokeWidth * 1.9, bondLen * 0.1)
+			local dot = create("Frame", {
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(at[1], at[2]),
+				Size = UDim2.fromOffset(d, d),
+				BackgroundColor3 = color,
+				ZIndex = z + 2,
+			}, container)
+			addPill(dot)
+			dots[#dots + 1] = dot
 		end
+	end
+
+	local baseTr, reveal = 0, 1
+	local function apply()
+		local n = #strokes
+		for i, st in ipairs(strokes) do
+			local k = math.clamp(reveal * n - (i - 1), 0, 1) -- bonds appear one after another
+			local tr = 1 - (1 - baseTr) * k
+			if st:IsA("UIStroke") then st.Transparency = tr else st.BackgroundTransparency = tr end
+		end
+		local tail = math.clamp((reveal - 0.85) / 0.15, 0, 1) -- atoms land last
+		local trTail = 1 - (1 - baseTr) * tail
+		for _, d in ipairs(dots) do d.BackgroundTransparency = trTail end
+		for _, l in ipairs(labels) do l.TextTransparency = trTail end
 	end
 
 	return {
 		Container = container,
 		SetColor = function(_, c)
-			for _, p in ipairs(solidParts) do p.BackgroundColor3 = c end
-			for _, p in ipairs(softParts) do p.BackgroundColor3 = c end
-			for _, st in ipairs(ringStrokes) do st.Color = c end
-			for _, l in ipairs(textLabels) do l.TextColor3 = c end
+			for _, st in ipairs(strokes) do
+				if st:IsA("UIStroke") then st.Color = c else st.BackgroundColor3 = c end
+			end
+			for _, d in ipairs(dots) do d.BackgroundColor3 = c end
+			if not labelColor then
+				for _, l in ipairs(labels) do l.TextColor3 = c end
+			end
 		end,
 		SetTransparency = function(_, tr)
-			for _, p in ipairs(solidParts) do p.BackgroundTransparency = tr end
-			for _, p in ipairs(softParts) do p.BackgroundTransparency = lerp(0.42, 1, tr) end
-			for _, st in ipairs(ringStrokes) do st.Transparency = lerp(0.45, 1, tr) end
-			for _, l in ipairs(textLabels) do l.TextTransparency = tr end
+			baseTr = math.clamp(tr, 0, 1)
+			apply()
+		end,
+		SetReveal = function(_, p)
+			reveal = math.clamp(p, 0, 1)
+			apply()
 		end,
 	}
 end
@@ -785,6 +765,23 @@ function Ketamine:CreateWindow(opts)
 	}, ambientWash)
 	win:_onAccent(function(c) ambientWash.BackgroundColor3 = c end)
 
+	-- Signature accent hairline along the top edge (fades out toward the rounded corners)
+	local hairline = create("Frame", {
+		Name = "AccentHairline",
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = T.Accent,
+		ZIndex = 20,
+	}, main)
+	create("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.00, 1),
+			NumberSequenceKeypoint.new(0.50, 0.1),
+			NumberSequenceKeypoint.new(1.00, 1),
+		}),
+	}, hairline)
+	win:_onAccent(function(c) hairline.BackgroundColor3 = c end)
+
 	--========================================================================--
 	--  Customizable Smooth Mouse-Tracking Ambient Cursor Glow
 	--  22 ultra-fine feathered rings -> continuous Gaussian spotlight
@@ -957,39 +954,35 @@ function Ketamine:CreateWindow(opts)
 	local brandArea = create("Frame", {
 		Name = "BrandHeader",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 72),
+		Size = UDim2.new(1, 0, 0, 76),
 		ZIndex = 4,
 	}, sidebar)
 
+	-- Accent-tinted logo tile with the skeletal formula
 	local emblemCard = create("Frame", {
-		Name = "MolecularEmblem",
+		Name = "LogoTile",
 		Position = UDim2.fromOffset(16, 16),
-		Size = UDim2.fromOffset(40, 40),
-		BackgroundColor3 = T.Card,
-		ClipsDescendants = true,
+		Size = UDim2.fromOffset(44, 44),
+		BackgroundColor3 = T.Accent,
+		BackgroundTransparency = 0.92,
 		ZIndex = 4,
 	}, brandArea)
-	addCorner(emblemCard, 9)
-	local emblemStroke = addStroke(emblemCard, T.BorderDefault, 1)
-	win:_registerGlassSurface(emblemCard, {
-		radius = 9,
-		stroke = emblemStroke,
-		solidTr = 0,
-		glassTr = 0.42,
-		sheenTr = 0.86,
-		sheenZ = 4,
-		solidBorder = T.BorderDefault,
-	})
+	addCorner(emblemCard, 11)
+	local emblemStroke = addStroke(emblemCard, T.Accent, 1, 0.68)
 
-	local headerMol = buildKetamineLogo(emblemCard, 34, 26, T.Accent, 1.1, "header", 6)
+	local headerMol = buildKetamineLogo(emblemCard, 36, 28, T.Accent, 1.6, "header", 6)
 	headerMol.Container.AnchorPoint = Vector2.new(0.5, 0.5)
 	headerMol.Container.Position = UDim2.fromScale(0.5, 0.5)
-	win:_onAccent(function(c) headerMol:SetColor(c) end)
+	win:_onAccent(function(c)
+		emblemCard.BackgroundColor3 = c
+		emblemStroke.Color = c
+		headerMol:SetColor(c)
+	end)
 
 	create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(68, 17),
-		Size = UDim2.new(1, -84, 0, 18),
+		Position = UDim2.fromOffset(72, 19),
+		Size = UDim2.new(1, -88, 0, 18),
 		Text = win.Title,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1001,9 +994,9 @@ function Ketamine:CreateWindow(opts)
 
 	create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(68, 37),
-		Size = UDim2.new(1, -84, 0, 14),
-		Text = "v" .. Ketamine.Version .. " · C₁₃H₁₆ClNO",
+		Position = UDim2.fromOffset(72, 39),
+		Size = UDim2.new(1, -88, 0, 14),
+		Text = "C₁₃H₁₆ClNO",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontMono,
@@ -1013,7 +1006,7 @@ function Ketamine:CreateWindow(opts)
 	}, brandArea)
 
 	create("Frame", {
-		Position = UDim2.fromOffset(16, 72),
+		Position = UDim2.fromOffset(16, 76),
 		Size = UDim2.new(1, -32, 0, 1),
 		BackgroundColor3 = T.BorderSubtle,
 		BorderSizePixel = 0,
@@ -1022,7 +1015,7 @@ function Ketamine:CreateWindow(opts)
 
 	create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 86),
+		Position = UDim2.fromOffset(16, 90),
 		Size = UDim2.fromOffset(150, 14),
 		Text = "Navigation",
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -1037,8 +1030,8 @@ function Ketamine:CreateWindow(opts)
 		Name = "NavList",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(10, 104),
-		Size = UDim2.new(1, -20, 1, -164),
+		Position = UDim2.fromOffset(10, 108),
+		Size = UDim2.new(1, -20, 1, -168),
 		ScrollBarThickness = 0,
 		ScrollBarImageTransparency = 1,
 		CanvasSize = UDim2.fromOffset(0, 0),
@@ -1130,20 +1123,6 @@ function Ketamine:CreateWindow(opts)
 		ZIndex = 5,
 	}, topBar)
 	win._pageTitle = pageTitle
-
-	local pageCrumb = create("TextLabel", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 29),
-		Size = UDim2.fromOffset(220, 14),
-		Text = "Navigation / General",
-		Visible = false, -- breadcrumb duplicated the title; kept only for API compatibility
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = T.FontMono,
-		TextSize = 10,
-		TextColor3 = T.TextMuted,
-		ZIndex = 5,
-	}, topBar)
-	win._pageCrumb = pageCrumb
 
 	-- Live Search Bar
 	local searchFrame = create("Frame", {
@@ -1266,6 +1245,14 @@ function Ketamine:CreateWindow(opts)
 	}, main)
 	win._body = body
 
+	-- Faint skeletal-formula watermark bleeding off the bottom-right corner
+	local watermark = buildKetamineLogo(body, 300, 232, T.Accent, 2.2, "header", 1)
+	watermark.Container.Name = "Watermark"
+	watermark.Container.AnchorPoint = Vector2.new(1, 1)
+	watermark.Container.Position = UDim2.new(1, 40, 1, 30)
+	watermark:SetTransparency(0.95)
+	win:_onAccent(function(c) watermark:SetColor(c) end)
+
 	--========================================================================--
 	--  Toast Notification Stack
 	--========================================================================--
@@ -1321,9 +1308,10 @@ function Ketamine:CreateWindow(opts)
 		}),
 	}, splashGlow)
 
-	local splashMol = buildKetamineLogo(splash, 168, 126, T.Accent, 2.35, "splash", 62)
+	local splashMol = buildKetamineLogo(splash, 176, 136, T.Accent, 2.8, "splash", 62, T.TextPrimary)
 	splashMol.Container.AnchorPoint = Vector2.new(0.5, 0)
-	splashMol.Container.Position = UDim2.new(0.5, 0, 0, 22)
+	splashMol.Container.Position = UDim2.new(0.5, 0, 0, 18)
+	splashMol:SetReveal(0)
 
 	local splashTitle = create("TextLabel", {
 		BackgroundTransparency = 1,
@@ -1452,6 +1440,7 @@ function Ketamine:CreateWindow(opts)
 			barFill.BackgroundTransparency = tr
 			barFill.Size = UDim2.fromScale(easeOutCubic(p), 1)
 			splashScale.Scale = lerp(0.88, 1.0, easeOutCubic(math.clamp(loadElapsed / 0.48, 0, 1)))
+			splashMol:SetReveal(easeOutCubic(math.clamp((loadElapsed - 0.08) / 0.8, 0, 1)))
 			splashMol:SetTransparency(tr)
 
 			if loadElapsed >= loadTotal then
@@ -1724,10 +1713,23 @@ function WindowMT:AddTab(name, iconName)
 	icon.Frame.AnchorPoint = Vector2.new(0, 0.5)
 	icon.Frame.Position = UDim2.new(0, 20, 0.5, 0)
 
+	local indexLbl = create("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(24, 14),
+		Text = string.format("%02d", #self._tabs + 1),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Font = T.FontMono,
+		TextSize = 11,
+		TextColor3 = T.TextMuted,
+		ZIndex = 6,
+	}, rowBtn)
+
 	local label = create("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(44, 0),
-		Size = UDim2.new(1, -50, 1, 0),
+		Size = UDim2.new(1, -84, 1, 0),
 		Text = name,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontMedium,
@@ -1781,7 +1783,6 @@ function WindowMT:AddTab(name, iconName)
 	local function activate()
 		self._activeTab = tab
 		self._pageTitle.Text = name
-		self._pageCrumb.Text = "Navigation / " .. name
 		for _, t in ipairs(self._tabs) do
 			t._page.Visible = (t == tab)
 		end
@@ -1810,6 +1811,7 @@ function WindowMT:AddTab(name, iconName)
 		icon:SetColor(T.TextMuted:Lerp(T.Accent, tab._activeT):Lerp(T.TextPrimary, tab._hoverT * (1 - tab._activeT) * 0.5))
 		label.TextColor3 = T.TextSecondary:Lerp(T.TextPrimary, math.max(tab._activeT, tab._hoverT * 0.6))
 		label.Font = isAct and T.FontSemiBold or T.FontMedium
+		indexLbl.TextColor3 = T.TextMuted:Lerp(T.Sidebar, 0.3):Lerp(T.Accent, tab._activeT)
 	end
 
 	if not self._activeTab then activate() end

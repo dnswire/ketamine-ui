@@ -1,5 +1,5 @@
 --[[
-    Ketamine UI Framework v3.1.0 — Full Feature Example
+    Ketamine UI Framework v3.2.0 — Full Feature Example
     Loads the library from github.com/dnswire/ketamine-ui (main branch).
 --]]
 
