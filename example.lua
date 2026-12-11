@@ -3,9 +3,25 @@
     Loads the library from github.com/dnswire/ketamine-ui (main branch).
 --]]
 
-local Ketamine = loadstring(game:HttpGet(
-	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
-))()
+-- The "?v=" query makes every run fetch a fresh copy, so GitHub's CDN or an
+-- executor cache can't hand back an older source.lua than this example needs.
+local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
+local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
+
+-- This example uses v3.3 APIs (Theme names, dialogs, tooltips...). Fail loudly
+-- with a clear message instead of a cryptic error if an older library loads.
+local REQUIRED_VERSION = "3.3.0"
+local function versionNumber(v)
+	local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)")
+	return (tonumber(a) or 0) * 1e6 + (tonumber(b) or 0) * 1e3 + (tonumber(c) or 0)
+end
+if versionNumber(Ketamine.Version) < versionNumber(REQUIRED_VERSION) then
+	error(string.format(
+		"[Ketamine] example.lua needs v%s or newer, but v%s was loaded. Check SOURCE_URL (an old pinned commit?) and re-run.",
+		REQUIRED_VERSION, tostring(Ketamine.Version)
+	), 0)
+end
+print("[Ketamine] loaded v" .. Ketamine.Version)
 
 --============================================================================--
 --  1. Initialize Window
@@ -336,7 +352,10 @@ end)
 --  5. Movement Tab
 --============================================================================--
 
-local MoveSec = MovementTab:AddSection("Locomotion", "left")
+local MoveSec = MovementTab:AddSection("Locomotion", "left", {
+	Collapsible = true,
+	Tooltip     = "Click the header to collapse this section",
+})
 local LocalPlayer = game:GetService("Players").LocalPlayer
 
 local function getHumanoid(char)
@@ -356,6 +375,7 @@ end
 SpeedSlider = MoveSec:AddSlider({
 	Flag     = "move.speed",
 	Text     = "WalkSpeed",
+	Tooltip  = "Re-applied automatically after you respawn",
 	Min      = 16,
 	Max      = 100,
 	Default  = 16,
@@ -454,6 +474,13 @@ GlowSec:AddSlider({
 
 local GlassSec = AppearanceTab:AddSection("Glass & Interface", "right")
 GlassSec:AddCheckbox({
+	Flag        = "ui.watermark",
+	Text        = "Watermark",
+	Description = "Top-right title · fps · clock pill",
+	Default     = true,
+	Callback    = function(on) Window:SetWatermark(on and "Ketamine" or false) end,
+})
+GlassSec:AddCheckbox({
 	Flag        = "ui.liquid_glass",
 	Text        = "Liquid Glass",
 	Description = "Frosted refraction & luminous rims",
@@ -531,9 +558,11 @@ InfoSec:AddParagraph({
 	Content = "Every widget supports Tooltip = \"...\". Sections can be collapsible. Hover the controls below to see tooltips.",
 })
 local StatusLabel = InfoSec:AddLabel("Status: idle")
+InfoSec:AddLabel({ Text = "Labels support <b>RichText</b> and <font color=\"#5EEAD4\">colour</font>.", RichText = true })
 InfoSec:AddDivider("Progress")
 
 local Download = InfoSec:AddProgressBar({ Text = "Simulated download", Default = 0, Tooltip = "Animated fill with a moving sheen" })
+InfoSec:AddProgressBar({ Text = "Memory budget", Min = 0, Max = 4096, Default = 2500, Suffix = " MB", Color = Color3.fromRGB(251, 191, 36) })
 InfoSec:AddButton({
 	Text     = "Run Download",
 	Variant  = "primary",
@@ -588,6 +617,40 @@ ModeSec:AddButton({
 			},
 		})
 	end,
+})
+
+local WindowSec = ExtrasTab:AddSection("Window & Profiles", "left", { Collapsible = true, Collapsed = true })
+local ProfileLabel = WindowSec:AddLabel("Saved profiles: (press Refresh)")
+local function refreshProfiles()
+	local names = Window:ListConfigs()
+	ProfileLabel:Set("Saved profiles: " .. (#names > 0 and table.concat(names, ", ") or "none"))
+end
+WindowSec:AddButton({
+	Text     = "Quick Save",
+	Variant  = "primary",
+	Tooltip  = "Window:SaveConfig(\"quick\")",
+	Callback = function()
+		local ok, name = Window:SaveConfig("quick")
+		Window:Notify({ Title = ok and "Saved" or "Save failed", Message = "Profile '" .. tostring(name) .. "'.", Type = ok and "success" or "danger" })
+		refreshProfiles()
+	end,
+})
+WindowSec:AddButton({
+	Text     = "Quick Load",
+	Variant  = "secondary",
+	Tooltip  = "Window:LoadConfig(\"quick\")",
+	Callback = function()
+		local ok, info = Window:LoadConfig("quick")
+		Window:Notify({ Title = ok and "Loaded" or "Load failed", Message = ok and ("Applied " .. tostring(info) .. " settings.") or tostring(info), Type = ok and "success" or "danger" })
+	end,
+})
+WindowSec:AddButton({ Text = "Refresh Profile List", Variant = "secondary", Callback = refreshProfiles })
+WindowSec:AddDivider("Navigation")
+WindowSec:AddButton({
+	Text     = "Jump to Visuals",
+	Variant  = "secondary",
+	Tooltip  = "Window:SelectTab(\"Visuals\") plays the page transition",
+	Callback = function() Window:SelectTab("Visuals") end,
 })
 
 --============================================================================--
