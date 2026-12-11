@@ -2810,7 +2810,7 @@ function SectionMT:AddKeybind(opts)
 
 	local row = create("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 28),
+		Size = UDim2.new(1, 0, 0, 24),
 		ZIndex = 6,
 	}, self._holder)
 
@@ -2829,17 +2829,18 @@ function SectionMT:AddKeybind(opts)
 		AutoButtonColor = false,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(0, 28),
+		Size = UDim2.fromOffset(0, 22),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = T.Elevated,
 		Text = formatKeyName(opts.Default or Enum.KeyCode.K),
 		Font = T.FontMono,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = T.TextPrimary,
 		ZIndex = 7,
 	}, row)
-	addCorner(chip, 7)
-	addPadding(chip, 0, 11, 0, 11)
+	addCorner(chip, 5)
+	addPadding(chip, 0, 7, 0, 7)
+	create("UISizeConstraint", { MinSize = Vector2.new(26, 22) }, chip)
 	local chipStroke = addStroke(chip, T.BorderDefault, 1)
 
 	local obj = { Value = opts.Default or Enum.KeyCode.K, _root = row, _searchText = opts.Text or "Keybind" }
