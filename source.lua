@@ -442,7 +442,7 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 				ZIndex = z + 2,
 			}, container)
 		else
-			local d = math.max(strokeWidth * 1.9, bondLen * 0.1)
+			local d = math.max(strokeWidth * 2.2, bondLen * 0.16)
 			local dot = create("Frame", {
 				BorderSizePixel = 0,
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -970,7 +970,7 @@ function Ketamine:CreateWindow(opts)
 	addCorner(emblemCard, 11)
 	local emblemStroke = addStroke(emblemCard, T.Accent, 1, 0.68)
 
-	local headerMol = buildKetamineLogo(emblemCard, 36, 28, T.Accent, 1.6, "header", 6)
+	local headerMol = buildKetamineLogo(emblemCard, 38, 30, T.Accent, 1.15, "header", 6)
 	headerMol.Container.AnchorPoint = Vector2.new(0.5, 0.5)
 	headerMol.Container.Position = UDim2.fromScale(0.5, 0.5)
 	win:_onAccent(function(c)
@@ -1246,7 +1246,7 @@ function Ketamine:CreateWindow(opts)
 	win._body = body
 
 	-- Faint skeletal-formula watermark bleeding off the bottom-right corner
-	local watermark = buildKetamineLogo(body, 300, 232, T.Accent, 2.2, "header", 1)
+	local watermark = buildKetamineLogo(body, 300, 232, T.Accent, 1.4, "header", 1)
 	watermark.Container.Name = "Watermark"
 	watermark.Container.AnchorPoint = Vector2.new(1, 1)
 	watermark.Container.Position = UDim2.new(1, 40, 1, 30)
@@ -1308,7 +1308,7 @@ function Ketamine:CreateWindow(opts)
 		}),
 	}, splashGlow)
 
-	local splashMol = buildKetamineLogo(splash, 176, 136, T.Accent, 2.8, "splash", 62, T.TextPrimary)
+	local splashMol = buildKetamineLogo(splash, 176, 136, T.Accent, 1.8, "splash", 62, T.TextPrimary)
 	splashMol.Container.AnchorPoint = Vector2.new(0.5, 0)
 	splashMol.Container.Position = UDim2.new(0.5, 0, 0, 18)
 	splashMol:SetReveal(0)
@@ -1713,23 +1713,10 @@ function WindowMT:AddTab(name, iconName)
 	icon.Frame.AnchorPoint = Vector2.new(0, 0.5)
 	icon.Frame.Position = UDim2.new(0, 20, 0.5, 0)
 
-	local indexLbl = create("TextLabel", {
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
-		Size = UDim2.fromOffset(24, 14),
-		Text = string.format("%02d", #self._tabs + 1),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Font = T.FontMono,
-		TextSize = 11,
-		TextColor3 = T.TextMuted,
-		ZIndex = 6,
-	}, rowBtn)
-
 	local label = create("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(44, 0),
-		Size = UDim2.new(1, -84, 1, 0),
+		Size = UDim2.new(1, -50, 1, 0),
 		Text = name,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontMedium,
@@ -1811,7 +1798,6 @@ function WindowMT:AddTab(name, iconName)
 		icon:SetColor(T.TextMuted:Lerp(T.Accent, tab._activeT):Lerp(T.TextPrimary, tab._hoverT * (1 - tab._activeT) * 0.5))
 		label.TextColor3 = T.TextSecondary:Lerp(T.TextPrimary, math.max(tab._activeT, tab._hoverT * 0.6))
 		label.Font = isAct and T.FontSemiBold or T.FontMedium
-		indexLbl.TextColor3 = T.TextMuted:Lerp(T.Sidebar, 0.3):Lerp(T.Accent, tab._activeT)
 	end
 
 	if not self._activeTab then activate() end
