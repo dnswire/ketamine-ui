@@ -74,7 +74,7 @@ Window:Notify({ Title = "Loaded", Message = "Press K to hide or show the menu.",
 
 You'll see a short splash, then the window. Press **K** to hide and show it. Drag it by the top bar or the logo.
 
-For a script that uses every feature, see [`example.lua`](./example.lua).
+For a script that uses every feature, see [`example.lua`](./example.lua). To record a preview video, run [`showcase.lua`](./showcase.lua): it builds a demo window and plays an ~80-second tour of the animations by itself (set `PACE` to slow it down, `LOOP` to repeat).
 
 ---
 
@@ -163,6 +163,7 @@ local Extra = Combat:AddSection("Extra", "right", {
 * **Tab icons:** built-in [Tabler](https://molto.pages.dev/icons/#tabler) icons: `adjustments-horizontal` (or `sliders`), `eye`, `bolt` (or `zap`), `palette`, `folder`, `search`, `terminal-2` (or `terminal`), `settings`, `code`, `keyboard`, `typography`, `sparkles`. You can also pass any `"rbxassetid://..."` image.
 * **Columns:** sections stack top to bottom in their column. Use `"left"` and `"right"` to balance the page.
 * **Switching tabs from code:** `Window:SelectTab("Visuals")` or `Window:SelectTab(2)`.
+* **Folding from code:** `Section:SetCollapsed(true)` / `Section:IsCollapsed()` (collapsible sections only).
 * **Search:** the top-bar search box filters widgets on every page by their text.
 
 ---
@@ -249,7 +250,7 @@ local Targets = Section:AddDropdown({
 })
 ```
 
-Single dropdowns return a string; multi dropdowns return a list. Use `:SetOptions(newList)` to change the choices later.
+Single dropdowns return a string; multi dropdowns return a list. Use `:SetOptions(newList)` to change the choices later, and `:SetOpen(true / false)` to open or close the list from code.
 
 ### Segmented control
 
@@ -323,7 +324,7 @@ Ammo:AddColor({ Default = "#FBBF24" })
 Ammo:AddColor({ Default = "#F43F5E" })
 ```
 
-Each swatch returns `:Get()` → `Color3`, `:GetHex()` and `:Set(color or hex)`. With a `Flag`, it's saved in configs like any other setting. The picker has a saturation/brightness square, a hue bar, a hex box and eight quick presets.
+Each swatch returns `:Get()` → `Color3`, `:GetHex()`, `:Set(color or hex)`, and `:Open()` / `:Close()` to show or hide its picker from code. With a `Flag`, it's saved in configs like any other setting. The picker has a saturation/brightness square, a hue bar, a hex box and eight quick presets.
 
 ### Label and paragraph
 
@@ -631,7 +632,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
 | `Ketamine.Themes` | Table of named themes |
 | `Ketamine.Fonts` | Font presets; add your own by name |
-| `Ketamine.Version` | Version string, e.g. `"3.7.0"` |
+| `Ketamine.Version` | Version string, e.g. `"3.8.0"` |
 
 ### Window
 
@@ -657,7 +658,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 
 | Method | Description |
 | :--- | :--- |
-| `AddSection(title, "left" or "right", { Collapsible, Collapsed, Tooltip })` | Adds a section card |
+| `AddSection(title, "left" or "right", { Collapsible, Collapsed, Tooltip })` | Adds a section card (`SetCollapsed`, `IsCollapsed`) |
 | `Select()` | Switches to this tab |
 
 ### Section
@@ -668,7 +669,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `AddSlider` | `Text`, `Min`, `Max`, `Default`, `Step`, `Suffix`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddButton` | `Text`, `Variant`, `Callback` | `SetText`, `Fire` |
 | `AddTextbox` | `Text`, `Placeholder`, `Default`, `Numeric`, `Flag`, `Callback` | `Get`, `Set` |
-| `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions` |
+| `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions`, `SetOpen` |
 | `AddSegmented` | `Text`, `Options`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddKeybind` | `Text`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddColorWheel` / `AddColorPicker` | `Text`, `Default`, `Expanded`, `Flag`, `Callback` | `Get`, `GetHex`, `Set` |
@@ -680,11 +681,15 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 
 All widgets also accept `Tooltip`.
 
-`AddColor({ Default, Flag, Callback, Tooltip })` on a toggle or label adds a [color swatch](#color-swatches) and returns it (`Get`, `GetHex`, `Set`).
+`AddColor({ Default, Flag, Callback, Tooltip })` on a toggle or label adds a [color swatch](#color-swatches) and returns it (`Get`, `GetHex`, `Set`, `Open`, `Close`).
 
 ---
 
 ## Changelog
+
+**v3.8.0**
+* **Showcase:** `showcase.lua` plays a self-running tour for recording preview videos.
+* **Control from code:** `Section:SetCollapsed`, `Dropdown:SetOpen`, color swatch `:Open()` / `:Close()`.
 
 **v3.7.0**
 * **Logo:** drawn with anti-aliased `Path2D` lines (rings as closed shapes), so it stays clean at small sizes; the watermark shows the full ketamine formula again. Executors without `Path2D` fall back to the previous line drawing.

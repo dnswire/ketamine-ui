@@ -1,5 +1,5 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.7.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.8.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
@@ -28,7 +28,7 @@ local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.7.0",
+	Version = "3.8.0",
 	Author  = "Ketamine UI",
 }
 
@@ -2313,8 +2313,9 @@ function WindowMT:AddTab(name, iconName)
 		}, holder)
 
 		local secWin = self._window
+		local collapse = { open = sectionOpts.Collapsed ~= true }
 		if collapsible then
-			local open = sectionOpts.Collapsed ~= true
+			local open = collapse.open
 			local openT = open and 1 or 0
 			local chev = buildIcon(header, "chevron", 12, T.TextMuted, 7)
 			chev.Frame.AnchorPoint = Vector2.new(1, 0.5)
@@ -2326,11 +2327,12 @@ function WindowMT:AddTab(name, iconName)
 				Size = UDim2.fromScale(1, 1),
 				ZIndex = 8,
 			}, header)
-			hit.MouseButton1Click:Connect(function() open = not open end)
+			hit.MouseButton1Click:Connect(function() collapse.open = not collapse.open end)
 			local headerLine = header:FindFirstChildOfClass("Frame")
 			secWin._animators[#secWin._animators + 1] = function(dt, realDt)
 				if not card.Parent then return true end
 				local rdt = realDt or 1 / 60
+				open = collapse.open
 				openT = secWin.SmoothMotion and math.clamp(openT + (open and 1 or -1) * rdt / 0.26, 0, 1) or (open and 1 or 0)
 				local sc = math.max(secWin.Scale, 0.01)
 				local natural = holder.AbsoluteSize.Y / sc
@@ -2351,6 +2353,9 @@ function WindowMT:AddTab(name, iconName)
 		if sectionOpts.Tooltip then
 			self._window:_attachInfoIcon(header:FindFirstChildOfClass("TextLabel"), sectionOpts.Tooltip)
 		end
+		-- Fold/unfold from code (collapsible sections only)
+		function sec:SetCollapsed(state) if collapsible then collapse.open = not state end end
+		function sec:IsCollapsed() return collapsible and not collapse.open end
 		self._sections[#self._sections + 1] = sec
 		return sec
 	end
@@ -2982,6 +2987,8 @@ function SectionMT:AddDropdown(opts)
 	rebuild()
 	win:_onAccent(function() rebuild() end)
 	trigger.MouseButton1Click:Connect(function() open = not open end)
+	function obj:SetOpen(state) open = state == true end
+	function obj:IsOpen() return open end
 
 	win._animators[#win._animators + 1] = function(dt)
 		openT = lerp(openT, open and 1 or 0, dt * T.AnimSpeed)
@@ -5172,6 +5179,15 @@ function WindowMT:_attachSwatch(owner, row, rightInset, opts, onReserve)
 	sw.MouseEnter:Connect(function() st.Color = T.TextSecondary end)
 	sw.MouseLeave:Connect(function() st.Color = T.BorderDefault end)
 	sw.MouseButton1Click:Connect(function() self:_openColorPopup(sw, swatch) end)
+	local win = self
+	function swatch:Open()
+		local pop = win:_ensureColorPopup()
+		if not (pop.open and pop.target == swatch) then win:_openColorPopup(sw, swatch) end
+	end
+	function swatch:Close()
+		local pop = win._colorPopup
+		if pop and pop.open and pop.target == swatch then pop.close() end
+	end
 	if opts.Tooltip then self:_attachTooltip(sw, opts.Tooltip) end
 	self:_registerFlag(opts.Flag, swatch, "color")
 	return swatch
