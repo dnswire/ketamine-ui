@@ -1,5 +1,5 @@
 --============================================================================--
---  KETAMINE UI FRAMEWORK v3.5.0 — Roblox Luau
+--  KETAMINE UI FRAMEWORK v3.6.0 — Roblox Luau
 --  Monochrome Obsidian + Liquid Glass Edition
 --
 --  Features:
@@ -28,7 +28,7 @@ local CoreGui          = game:GetService("CoreGui")
 
 local Ketamine = {
 	Name    = "Ketamine",
-	Version = "3.5.0",
+	Version = "3.6.0",
 	Author  = "Ketamine UI",
 }
 
@@ -503,8 +503,10 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 	end
 
 	local strokes, dots, labels = {}, {}, {} -- strokes are in draw order (used by SetReveal)
+	-- Whole-pixel widths: fractional widths render unevenly between straight and diagonal bonds
+	local lineW = math.max(1, math.floor(strokeWidth + 0.5))
 	local function line(x1, y1, x2, y2)
-		strokes[#strokes + 1] = drawSegment(container, x1, y1, x2, y2, strokeWidth, color, z + 1, 0)
+		strokes[#strokes + 1] = drawSegment(container, x1, y1, x2, y2, lineW, color, z + 1, 0)
 	end
 
 	local kekule = {}
@@ -589,34 +591,56 @@ end
 --  Crisp Anti-Aliased Lucide Vector Icons (Supports custom rbxassetid:// too)
 --============================================================================--
 
-local LUCIDE_ICONS = {
-	sliders  = "rbxassetid://10734963400",
-	eye      = "rbxassetid://10723346959",
-	zap      = "rbxassetid://10723345749",
-	palette  = "rbxassetid://10734910430",
-	folder   = "rbxassetid://10723387563",
-	search   = "rbxassetid://10734943674",
-	terminal = "rbxassetid://10734982144",
-	chevron  = "rbxassetid://10709790948",
-	check    = "rbxassetid://10709790644",
-	minus    = "rbxassetid://10734896206",
-	close    = "rbxassetid://10747384394",
+-- Tabler icons (MIT) via the Molto icon registry: https://molto.pages.dev/icons/#tabler
+-- Each entry is { spritesheet, x, y } for a 24x24 cell on that sheet.
+local TABLER_SHEETS = {
+	"rbxassetid://110003049542328", "rbxassetid://73369589615016",
+	"rbxassetid://90108085132184",  "rbxassetid://84797897423859",
+}
+local TABLER_ICONS = {
+	["adjustments-horizontal"] = { 1, 175, 25 },
+	["eye"]          = { 2, 975, 250 },
+	["bolt"]         = { 1, 325, 575 },
+	["palette"]      = { 3, 575, 800 },
+	["folder"]       = { 2, 800, 750 },
+	["search"]       = { 4, 525, 100 },
+	["terminal-2"]   = { 4, 800, 325 },
+	["chevron-down"] = { 1, 975, 900 },
+	["check"]        = { 1, 850, 900 },
+	["minus"]        = { 3, 850, 250 },
+	["x"]            = { 4, 650, 875 },
+	["info-circle"]  = { 3, 0, 575 },
+	["settings"]     = { 4, 575, 100 },
+	["code"]         = { 2, 75, 600 },
+	["keyboard"]     = { 3, 100, 550 },
+	["typography"]   = { 4, 675, 600 },
+	["sparkles"]     = { 4, 825, 0 },
+}
+-- Short names kept for compatibility (AddTab("General", "sliders") etc.)
+local ICON_ALIASES = {
+	sliders = "adjustments-horizontal", zap = "bolt", terminal = "terminal-2",
+	chevron = "chevron-down", close = "x", info = "info-circle",
 }
 
 local function buildIcon(parent, name, size, color, zIndex)
-	local imgId = (type(name) == "string" and string.sub(name, 1, 13) == "rbxassetid://")
-		and name
-		or (LUCIDE_ICONS[name] or LUCIDE_ICONS.sliders)
-
 	local img = create("ImageLabel", {
 		Name = "Icon_" .. tostring(name or "icon"),
 		BackgroundTransparency = 1,
 		Size = UDim2.fromOffset(size, size),
-		Image = imgId,
 		ImageColor3 = color,
 		ScaleType = Enum.ScaleType.Fit,
 		ZIndex = zIndex or 3,
 	}, parent)
+	local nameStr = tostring(name)
+	if string.sub(nameStr, 1, 13) == "rbxassetid://" then
+		img.Image = nameStr -- custom image
+	else
+		local key = ICON_ALIASES[name] or name
+		local spec = TABLER_ICONS[key] or TABLER_ICONS["adjustments-horizontal"]
+		img.Image = TABLER_SHEETS[spec[1]]
+		img.ImageRectOffset = Vector2.new(spec[2], spec[3])
+		img.ImageRectSize = Vector2.new(24, 24)
+	end
 
 	return {
 		Frame = img,
@@ -1192,20 +1216,19 @@ function Ketamine:CreateWindow(opts)
 	local footKeyPill = create("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(0, 24),
-		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(24, 24),
 		BackgroundColor3 = T.Elevated,
 		ZIndex = 5,
 	}, footCard)
 	addCorner(footKeyPill, 6)
-	addPadding(footKeyPill, 0, 8, 0, 8)
 	addStroke(footKeyPill, T.BorderDefault, 1)
-	create("UISizeConstraint", { MinSize = Vector2.new(24, 24) }, footKeyPill)
+	win._footKeyPill = footKeyPill
 
 	local footKeyLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(0, 0, 1, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		Text = formatKeyName(win.ToggleKey),
 		Font = T.FontMono,
 		TextSize = 12,
@@ -1213,6 +1236,7 @@ function Ketamine:CreateWindow(opts)
 		ZIndex = 6,
 	}, footKeyPill)
 	win._footKeyLbl = footKeyLbl
+	win:_fitFootKey()
 
 	--========================================================================--
 	--  Right Top Bar (54px high — Breadcrumb, Search & Window Controls)
@@ -1714,7 +1738,18 @@ function WindowMT:SetToggleKey(keyCode)
 	self.ToggleKey = keyCode
 	if self._footKeyLbl then
 		self._footKeyLbl.Text = formatKeyName(keyCode)
+		self:_fitFootKey()
 	end
+end
+
+-- Size the sidebar key pill to its text so the key always sits in the middle
+function WindowMT:_fitFootKey()
+	local lbl, pill = self._footKeyLbl, self._footKeyPill
+	if not (lbl and pill) then return end
+	local ok, size = pcall(function()
+		return TextService:GetTextSize(lbl.Text, 12, measureFont(self.Theme.FontMono, true), Vector2.new(400, 24))
+	end)
+	pill.Size = UDim2.fromOffset(math.max(24, math.ceil(ok and size.X or #lbl.Text * 7) + 16), 24)
 end
 
 function WindowMT:_applySearchFilter()
@@ -1889,21 +1924,23 @@ function WindowMT:Notify(opts)
 	closeIcon.Frame.Position = UDim2.new(1, -12, 0, 13)
 	closeIcon.Frame.ImageTransparency = 1
 
-	-- Inset progress line keeps clear of the rounded corners
-	local progTrack = create("Frame", {
-		Position = UDim2.new(0, 10, 1, -2),
-		Size = UDim2.new(1, -20, 0, 2),
+	-- Full-width countdown bar; a rounded CanvasGroup clips it to the card's corners
+	local barClip = create("CanvasGroup", {
+		Name = "BarClip",
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 72,
 	}, card)
+	addCorner(barClip, 10)
 	local prog = create("Frame", {
-		Size = UDim2.fromScale(1, 1),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 2),
 		BackgroundColor3 = col,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 72,
-	}, progTrack)
-	addPill(prog)
+	}, barClip)
 
 	local toast = {
 		card = card, h = h, y = 0, fresh = true,
@@ -1923,7 +1960,7 @@ function WindowMT:Notify(opts)
 		msgLbl.TextTransparency = fade(0)
 		closeIcon.Frame.ImageTransparency = fade(1 - toast.hoverT)
 		prog.BackgroundTransparency = fade(0.3)
-		prog.Size = UDim2.fromScale(math.clamp(1 - toast.life / toast.duration, 0, 1), 1)
+		prog.Size = UDim2.new(math.clamp(1 - toast.life / toast.duration, 0, 1), 0, 0, 2)
 	end
 
 	card.MouseEnter:Connect(function() toast.hover = true end)
@@ -2237,7 +2274,9 @@ function WindowMT:AddTab(name, iconName)
 			_holder  = holder,
 			_widgets = {},
 		}, SectionMT)
-		if sectionOpts.Tooltip then self._window:_attachTooltip(header, sectionOpts.Tooltip) end
+		if sectionOpts.Tooltip then
+			self._window:_attachInfoIcon(header:FindFirstChildOfClass("TextLabel"), sectionOpts.Tooltip)
+		end
 		self._sections[#self._sections + 1] = sec
 		return sec
 	end
@@ -2268,7 +2307,7 @@ function SectionMT:AddCheckbox(opts)
 	local titleLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, hasSub and 1 or 0),
-		Size = UDim2.new(1, -50, 0, hasSub and 16 or rowH),
+		Size = UDim2.new(1, -46, 0, hasSub and 16 or rowH),
 		Text = opts.Text or "Toggle",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = T.FontMedium,
@@ -2282,7 +2321,7 @@ function SectionMT:AddCheckbox(opts)
 		descLbl = create("TextLabel", {
 			BackgroundTransparency = 1,
 			Position = UDim2.fromOffset(0, 19),
-			Size = UDim2.new(1, -50, 0, 14),
+			Size = UDim2.new(1, -46, 0, 14),
 			Text = opts.Description,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -2296,7 +2335,7 @@ function SectionMT:AddCheckbox(opts)
 	local track = create("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(38, 22),
+		Size = UDim2.fromOffset(34, 20),
 		BackgroundColor3 = T.Elevated,
 		ZIndex = 6,
 	}, row)
@@ -2306,7 +2345,7 @@ function SectionMT:AddCheckbox(opts)
 	local knob = create("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 3, 0.5, 0),
-		Size = UDim2.fromOffset(16, 16),
+		Size = UDim2.fromOffset(14, 14),
 		BackgroundColor3 = T.TextSecondary,
 		ZIndex = 7,
 	}, track)
@@ -2331,7 +2370,7 @@ function SectionMT:AddCheckbox(opts)
 
 	-- Inline color swatches between the label and the switch
 	function obj:AddColor(colorOpts)
-		return win:_attachSwatch(obj, row, 46, colorOpts, function(reserve)
+		return win:_attachSwatch(obj, row, 42, colorOpts, function(reserve)
 			titleLbl.Size = UDim2.new(1, -reserve, 0, titleLbl.Size.Y.Offset)
 			if descLbl then descLbl.Size = UDim2.new(1, -reserve, 0, descLbl.Size.Y.Offset) end
 		end)
@@ -2347,7 +2386,7 @@ function SectionMT:AddCheckbox(opts)
 
 		track.BackgroundColor3 = T.Elevated:Lerp(T.Hover, hovT * (1 - anim)):Lerp(T.Accent, anim)
 		trackStroke.Color = T.BorderDefault:Lerp(T.Accent, anim)
-		knob.Position = UDim2.new(0, lerp(3, 19, anim), 0.5, 0)
+		knob.Position = UDim2.new(0, lerp(3, 17, anim), 0.5, 0)
 		knob.BackgroundColor3 = T.TextSecondary:Lerp(T.Shell, anim)
 	end
 
@@ -2408,6 +2447,7 @@ function SectionMT:AddSlider(opts)
 		Size = UDim2.fromOffset(0, 17),
 		AutomaticSize = Enum.AutomaticSize.X,
 		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		Font = T.FontMono,
 		TextSize = 12,
 		TextColor3 = T.TextSecondary,
@@ -2529,7 +2569,7 @@ function SectionMT:AddButton(opts)
 
 	local btn = create("TextButton", {
 		AutoButtonColor = false,
-		Size = UDim2.new(1, 0, 0, 34),
+		Size = UDim2.new(1, 0, 0, 30),
 		BackgroundColor3 = T.Elevated,
 		Text = opts.Text or "Button",
 		Font = T.FontSemiBold,
@@ -2558,7 +2598,7 @@ function SectionMT:AddButton(opts)
 		flash = lerp(flash, 0, dt * 8)
 		pressT = lerp(pressT, pressed and 1 or 0, dt * 22)
 		-- Press "squish": the button narrows a few pixels (holder layout centres it)
-		btn.Size = UDim2.new(1, -math.floor(pressT * 8 + 0.5), 0, 34)
+		btn.Size = UDim2.new(1, -math.floor(pressT * 8 + 0.5), 0, 30)
 
 		if variant == "primary" then
 			local a = T.Accent
@@ -2917,6 +2957,8 @@ function SectionMT:AddKeybind(opts)
 		Size = UDim2.fromOffset(26, 22),
 		BackgroundColor3 = T.Elevated,
 		Text = formatKeyName(opts.Default or Enum.KeyCode.K),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		Font = T.FontMono,
 		TextSize = 11,
 		TextColor3 = T.TextPrimary,
@@ -4466,6 +4508,28 @@ function WindowMT:_ensureTooltip()
 	return tip
 end
 
+-- Small info-circle icon right after a label's text; hovering it shows the tooltip
+function WindowMT:_attachInfoIcon(label, text)
+	if not label or not text or text == "" then return end
+	local T = self.Theme
+	local icon = buildIcon(label, "info-circle", 13, T.TextMuted, (label.ZIndex or 6) + 1)
+	icon.Frame.Name = "InfoIcon"
+	icon.Frame.AnchorPoint = Vector2.new(0, 0.5)
+	local function place()
+		local ok, size = pcall(function()
+			return TextService:GetTextSize(label.Text, label.TextSize, measureFont(T.FontMedium), Vector2.new(1000, 200))
+		end)
+		local w = ok and size.X or #tostring(label.Text) * 7
+		icon.Frame.Position = UDim2.new(0, math.ceil(w) + 6, 0.5, 0)
+	end
+	place()
+	label:GetPropertyChangedSignal("Text"):Connect(place)
+	icon.Frame.MouseEnter:Connect(function() icon:SetColor(T.TextSecondary) end)
+	icon.Frame.MouseLeave:Connect(function() icon:SetColor(T.TextMuted) end)
+	self:_attachTooltip(icon.Frame, text)
+	return icon
+end
+
 function WindowMT:_attachTooltip(guiObject, text)
 	if not guiObject or not text or text == "" then return end
 	local tip = self:_ensureTooltip()
@@ -4496,7 +4560,7 @@ function WindowMT:Dialog(opts)
 		end)
 		contentH = math.ceil(ok and size.Y or 18) + 2
 	end
-	local H = 20 + 20 + (contentH > 0 and (8 + contentH) or 0) + 20 + 34 + 20
+	local H = 20 + 20 + (contentH > 0 and (8 + contentH) or 0) + 20 + 30 + 20
 
 	local backdrop = create("TextButton", {
 		Name = "DialogBackdrop",
@@ -4590,8 +4654,8 @@ function WindowMT:Dialog(opts)
 		local fg = (variant == "primary" and ((lum > 0.5) and T.Shell or T.TextPrimary)) or T.TextPrimary
 		local b = create("TextButton", {
 			AutoButtonColor = false,
-			Position = UDim2.fromOffset(x, H - 20 - 34),
-			Size = UDim2.fromOffset(bw, 34),
+			Position = UDim2.fromOffset(x, H - 20 - 30),
+			Size = UDim2.fromOffset(bw, 30),
 			BackgroundColor3 = bg,
 			BackgroundTransparency = 1,
 			Text = text,
@@ -5039,7 +5103,7 @@ function WindowMT:_attachSwatch(owner, row, rightInset, opts, onReserve)
 			BackgroundTransparency = 1,
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -rightInset, 0.5, 0),
-			Size = UDim2.fromOffset(0, 16),
+			Size = UDim2.fromOffset(0, 20),
 			AutomaticSize = Enum.AutomaticSize.X,
 			ZIndex = 8,
 		}, row)
@@ -5055,7 +5119,7 @@ function WindowMT:_attachSwatch(owner, row, rightInset, opts, onReserve)
 	end
 	owner._swatchCount += 1
 	local n = owner._swatchCount
-	if onReserve then onReserve(rightInset + n * 22 + 6) end
+	if onReserve then onReserve(rightInset + n * 26 + 6) end
 
 	local initial = opts.Default
 	if type(initial) == "string" then initial = hexToColor(initial) end
@@ -5065,12 +5129,12 @@ function WindowMT:_attachSwatch(owner, row, rightInset, opts, onReserve)
 		Name = "Swatch" .. n,
 		AutoButtonColor = false,
 		Text = "",
-		Size = UDim2.fromOffset(16, 16),
+		Size = UDim2.fromOffset(20, 20),
 		BackgroundColor3 = initial,
 		LayoutOrder = n,
 		ZIndex = 9,
 	}, owner._swatchHolder)
-	addCorner(sw, 4)
+	addCorner(sw, 5)
 	local st = addStroke(sw, T.BorderDefault, 1)
 
 	local cb = opts.Callback or function() end
@@ -5412,13 +5476,29 @@ function SectionMT:AddSegmented(opts)
 	return obj
 end
 
--- Every Add* widget accepts Tooltip = "..." (wrapped once, after all widgets exist)
+-- Find the TextLabel that shows a widget's name (so the info icon can sit after it)
+local function findNameLabel(root, text)
+	if not text or text == "" then return nil end
+	if root:IsA("TextLabel") and root.Text == text then return root end
+	for _, d in ipairs(root:GetDescendants()) do
+		if d:IsA("TextLabel") and d.Text == text then return d end
+	end
+	return nil
+end
+
+-- Every Add* widget accepts Tooltip = "...": an info icon after its label, or
+-- (for label-less widgets like buttons) a hover tooltip on the widget itself
 for name, fn in pairs(SectionMT) do
 	if type(fn) == "function" and string.sub(name, 1, 3) == "Add" then
 		SectionMT[name] = function(self, opts, ...)
 			local obj = fn(self, opts, ...)
 			if type(opts) == "table" and opts.Tooltip and type(obj) == "table" and obj._root then
-				self._window:_attachTooltip(obj._root, opts.Tooltip)
+				local label = findNameLabel(obj._root, opts.Text or opts.Title)
+				if label then
+					self._window:_attachInfoIcon(label, opts.Tooltip)
+				else
+					self._window:_attachTooltip(obj._root, opts.Tooltip)
+				end
 			end
 			return obj
 		end

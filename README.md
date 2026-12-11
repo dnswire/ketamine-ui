@@ -102,7 +102,7 @@ Three options work on almost every widget:
 
 * **`Callback`** runs when the user changes the value. It receives the new value.
 * **`Flag = "some.unique.name"`** registers the widget for [saving and loading](#saving-settings-flags-and-configs).
-* **`Tooltip = "text"`** shows a hint when the user hovers the widget.
+* **`Tooltip = "text"`** adds a small info icon after the widget's label; hovering the icon shows the hint. Use it only where a setting needs explaining.
 
 ---
 
@@ -160,7 +160,7 @@ local Extra = Combat:AddSection("Extra", "right", {
 })
 ```
 
-* **Tab icons:** `sliders`, `eye`, `zap`, `palette`, `folder`, `search`, `terminal`, `chevron`, `check`, `minus`, `close`, or any `"rbxassetid://..."` image.
+* **Tab icons:** built-in [Tabler](https://molto.pages.dev/icons/#tabler) icons: `adjustments-horizontal` (or `sliders`), `eye`, `bolt` (or `zap`), `palette`, `folder`, `search`, `terminal-2` (or `terminal`), `settings`, `code`, `keyboard`, `typography`, `sparkles`. You can also pass any `"rbxassetid://..."` image.
 * **Columns:** sections stack top to bottom in their column. Use `"left"` and `"right"` to balance the page.
 * **Switching tabs from code:** `Window:SelectTab("Visuals")` or `Window:SelectTab(2)`.
 * **Search:** the top-bar search box filters widgets on every page by their text.
@@ -407,7 +407,7 @@ Button variants are `"primary"`, `"secondary"` and `"danger"`. By default the la
 
 ### Tooltips
 
-Add `Tooltip = "..."` to any widget or to `AddSection`'s options. The hint fades in after a short hover and follows the mouse.
+Add `Tooltip = "..."` to any widget or to `AddSection`'s options. An info icon appears right after the label, and the hint fades in when the user hovers it. Widgets without a label, like buttons, show the hint when hovering the widget itself. Keep tooltips for settings that need explaining; most don't.
 
 ---
 
@@ -631,7 +631,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
 | `Ketamine.Themes` | Table of named themes |
 | `Ketamine.Fonts` | Font presets; add your own by name |
-| `Ketamine.Version` | Version string, e.g. `"3.5.0"` |
+| `Ketamine.Version` | Version string, e.g. `"3.6.0"` |
 
 ### Window
 
@@ -685,6 +685,11 @@ All widgets also accept `Tooltip`.
 ---
 
 ## Changelog
+
+**v3.6.0**
+* **Icons:** all icons are now [Tabler](https://molto.pages.dev/icons/#tabler) icons; new names `settings`, `code`, `keyboard`, `typography`, `sparkles`.
+* **Tooltips:** shown from an info icon after the label instead of the whole row.
+* **Sizing:** buttons 30px tall, toggles 34×20 with matching 20px color swatches, key boxes centered, full-width notification countdown, logo lines at whole-pixel widths.
 
 **v3.5.0**
 * **Color swatches:** `Toggle:AddColor` / `Label:AddColor` put clickable color squares on a row. They open a compact picker (saturation/brightness, hue, hex, presets) that folds back on pick or outside click. Several per row, saved with `Flag`.

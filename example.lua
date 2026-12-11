@@ -1,5 +1,5 @@
 --[[
-    Ketamine UI Framework v3.5.0 — Full Feature Example
+    Ketamine UI Framework v3.6.0 — Full Feature Example
     Loads the library from github.com/dnswire/ketamine-ui (main branch).
 --]]
 
@@ -94,12 +94,10 @@ local FovCircle = CoreControls:AddToggle({
 FovCircle:AddColor({
 	Flag     = "core.fov_circle_color",
 	Default  = Color3.fromRGB(255, 255, 255),
-	Tooltip  = "Click to pick the circle color",
 	Callback = function(color, hex) print("[Ketamine] FOV circle color:", hex) end,
 })
 
 local SmoothSlider = CoreControls:AddSlider({
-	Tooltip  = "How quickly values ease toward their target",
 	Flag     = "core.smoothness",
 	Text     = "Smoothness",
 	Min      = 0.25,
@@ -126,11 +124,11 @@ local FovSlider = CoreControls:AddSlider({
 })
 
 CoreControls:AddButton({
-	Text     = "Apply Configuration",
+	Text     = "Apply",
 	Variant  = "primary",
 	Callback = function()
 		Window:Notify({
-			Title   = "Configuration Applied",
+			Title   = "Applied",
 			Message = string.format("Smoothness %.2fx · FOV %d°", SmoothSlider:Get(), FovSlider:Get()),
 			Type    = "accent",
 		})
@@ -377,10 +375,7 @@ end)
 --  5. Movement Tab
 --============================================================================--
 
-local MoveSec = MovementTab:AddSection("Locomotion", "left", {
-	Collapsible = true,
-	Tooltip     = "Click the header to collapse this section",
-})
+local MoveSec = MovementTab:AddSection("Locomotion", "left", { Collapsible = true })
 local LocalPlayer = game:GetService("Players").LocalPlayer
 
 local function getHumanoid(char)
@@ -451,7 +446,6 @@ FontSec:AddDropdown({
 	Text     = "Interface font",
 	Options  = { "Builder Sans", "Gotham", "Source Sans", "Roboto", "Ubuntu", "Nunito", "Arimo", "Titillium Web", "Josefin Sans", "Jura", "Michroma" },
 	Default  = "Builder Sans",
-	Tooltip  = "Window:SetFont(name) swaps every interface label live",
 	Callback = function(name) Window:SetFont(name) end,
 })
 FontSec:AddDropdown({
@@ -581,7 +575,6 @@ GlassSec:AddSlider({
 GlassSec:AddButton({
 	Text     = "Unload Interface",
 	Variant  = "danger",
-	Tooltip  = "Asks for confirmation first",
 	Callback = function()
 		Window:Dialog({
 			Title   = "Unload Ketamine?",
@@ -613,7 +606,7 @@ GlassSec:AddButton({
 local InfoSec = ExtrasTab:AddSection("Information", "left", { Collapsible = true })
 InfoSec:AddParagraph({
 	Title   = "Ketamine UI v" .. Ketamine.Version,
-	Content = "Every widget supports Tooltip = \"...\". Sections can be collapsible. Hover the controls below to see tooltips.",
+	Content = "Settings with an info icon have a tooltip; hover the icon to read it. Sections can be collapsible.",
 })
 local StatusLabel = InfoSec:AddLabel("Status: idle")
 InfoSec:AddLabel({ Text = "Labels support <b>RichText</b> and <font color=\"#5EEAD4\">colour</font>.", RichText = true })
@@ -624,7 +617,7 @@ Crosshair:AddColor({ Flag = "extras.xhair_outline", Default = "#F472B6" })
 
 InfoSec:AddDivider("Progress")
 
-local Download = InfoSec:AddProgressBar({ Text = "Simulated download", Default = 0, Tooltip = "Animated fill with a moving sheen" })
+local Download = InfoSec:AddProgressBar({ Text = "Simulated download", Default = 0 })
 InfoSec:AddProgressBar({ Text = "Memory budget", Min = 0, Max = 4096, Default = 2500, Suffix = " MB", Color = Color3.fromRGB(251, 191, 36) })
 InfoSec:AddButton({
 	Text     = "Run Download",
@@ -648,7 +641,6 @@ local AimMode = ModeSec:AddSegmented({
 	Text     = "Aim Mode",
 	Options  = { "Legit", "Rage", "Off" },
 	Default  = "Legit",
-	Tooltip  = "Segmented control with a sliding indicator",
 	Callback = function(v) print("[Ketamine] Aim mode:", v) end,
 })
 ModeSec:AddDivider()
@@ -691,7 +683,6 @@ end
 WindowSec:AddButton({
 	Text     = "Quick Save",
 	Variant  = "primary",
-	Tooltip  = "Window:SaveConfig(\"quick\")",
 	Callback = function()
 		local ok, name = Window:SaveConfig("quick")
 		Window:Notify({ Title = ok and "Saved" or "Save failed", Message = "Profile '" .. tostring(name) .. "'.", Type = ok and "success" or "danger" })
@@ -701,7 +692,6 @@ WindowSec:AddButton({
 WindowSec:AddButton({
 	Text     = "Quick Load",
 	Variant  = "secondary",
-	Tooltip  = "Window:LoadConfig(\"quick\")",
 	Callback = function()
 		local ok, info = Window:LoadConfig("quick")
 		Window:Notify({ Title = ok and "Loaded" or "Load failed", Message = ok and ("Applied " .. tostring(info) .. " settings.") or tostring(info), Type = ok and "success" or "danger" })
@@ -712,7 +702,6 @@ WindowSec:AddDivider("Navigation")
 WindowSec:AddButton({
 	Text     = "Jump to Visuals",
 	Variant  = "secondary",
-	Tooltip  = "Window:SelectTab(\"Visuals\") plays the page transition",
 	Callback = function() Window:SelectTab("Visuals") end,
 })
 
