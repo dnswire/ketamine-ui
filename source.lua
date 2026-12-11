@@ -377,7 +377,9 @@ local KETAMINE_MOLECULE = {
 		{ 0.5608, 0.214, 0.3796, 0.1513, "single" },
 		{ 0.3796, 0.7442, 0.5122, 0.9153, "single" },
 	},
-	Aromatic = { 0.2469, 0.573 }, -- phenyl centre; circle radius = 0.56 x bond length
+	Aromatic = { 0.2469, 0.573 }, -- phenyl ring centre
+	-- Kekulé structure: phenyl bonds (indices into Bonds) that carry an inner double-bond line
+	Kekule = { 8, 10, 12 },
 	Atoms = {
 		{ 0.7718, 0.0847, "O" },
 		{ 0.5608, 0.214, "NH" },
@@ -430,9 +432,18 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 		strokes[#strokes + 1] = drawSegment(container, x1, y1, x2, y2, strokeWidth, color, z + 1, 0)
 	end
 
-	for _, b in ipairs(M.Bonds) do
+	local kekule = {}
+	for _, i in ipairs(M.Kekule or {}) do kekule[i] = true end
+	local ringCx, ringCy = pt(M.Aromatic[1], M.Aromatic[2])
+
+	for bi, b in ipairs(M.Bonds) do
 		local x1, y1 = pt(b[1], b[2])
 		local x2, y2 = pt(b[3], b[4])
+		if kekule[bi] then
+			-- inner line of an aromatic double bond: both ends pulled toward the ring centre
+			local k = 0.26
+			line(x1 + (ringCx - x1) * k, y1 + (ringCy - y1) * k, x2 + (ringCx - x2) * k, y2 + (ringCy - y2) * k)
+		end
 		if showLabels and nearAtom(x2, y2) then x2, y2 = trimEnd(x1, y1, x2, y2) end
 		if showLabels and nearAtom(x1, y1) then x1, y1 = trimEnd(x2, y2, x1, y1) end
 		if b[5] == "double" then
@@ -446,20 +457,7 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 		end
 	end
 
-	-- Aromatic ring
-	local cx, cy = pt(M.Aromatic[1], M.Aromatic[2])
-	local r = bondLen * 0.56
-	local ring = create("Frame", {
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(cx, cy),
-		Size = UDim2.fromOffset(r * 2, r * 2),
-		ZIndex = z + 1,
-	}, container)
-	addPill(ring)
-	strokes[#strokes + 1] = addStroke(ring, color, strokeWidth, 0)
-
-	-- Heteroatoms: labels on large marks, solid dots on small ones
+	-- Heteroatom labels only on the large splash mark; small marks are pure skeletal lines
 	for _, at in ipairs(atomPts) do
 		if showLabels then
 			labels[#labels + 1] = create("TextLabel", {
@@ -473,18 +471,6 @@ local function buildKetamineLogo(parent, width, height, color, strokeWidth, deta
 				TextSize = math.max(9, math.floor(bondLen * 0.62 + 0.5)),
 				ZIndex = z + 2,
 			}, container)
-		else
-			local d = math.max(strokeWidth * 2.2, bondLen * 0.16)
-			local dot = create("Frame", {
-				BorderSizePixel = 0,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(at[1], at[2]),
-				Size = UDim2.fromOffset(d, d),
-				BackgroundColor3 = color,
-				ZIndex = z + 2,
-			}, container)
-			addPill(dot)
-			dots[#dots + 1] = dot
 		end
 	end
 
@@ -1018,7 +1004,7 @@ function Ketamine:CreateWindow(opts)
 	addCorner(emblemCard, 11)
 	local emblemStroke = addStroke(emblemCard, T.Accent, 1, 0.68)
 
-	local headerMol = buildKetamineLogo(emblemCard, 38, 30, T.Accent, 1.15, "header", 6)
+	local headerMol = buildKetamineLogo(emblemCard, 40, 31, T.Accent, 1.4, "header", 6)
 	headerMol.Container.AnchorPoint = Vector2.new(0.5, 0.5)
 	headerMol.Container.Position = UDim2.fromScale(0.5, 0.5)
 	win:_onAccent(function(c)
