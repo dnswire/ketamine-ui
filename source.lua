@@ -22,6 +22,7 @@ local Players          = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService       = game:GetService("RunService")
 local HttpService      = game:GetService("HttpService")
+local TextService      = game:GetService("TextService")
 local GuiService       = game:GetService("GuiService")
 local CoreGui          = game:GetService("CoreGui")
 
@@ -99,6 +100,18 @@ end
 local function easeOutQuint(t)
 	t = math.clamp(t, 0, 1)
 	return 1 - (1 - t) ^ 5
+end
+
+local function easeOutBack(t, overshoot)
+	t = math.clamp(t, 0, 1)
+	local c1 = overshoot or 1.2
+	local c3 = c1 + 1
+	return 1 + c3 * (t - 1) ^ 3 + c1 * (t - 1) ^ 2
+end
+
+local function easeInOutCubic(t)
+	t = math.clamp(t, 0, 1)
+	return t < 0.5 and 4 * t ^ 3 or 1 - (-2 * t + 2) ^ 3 / 2
 end
 
 local function easeInCubic(t)
@@ -1257,21 +1270,17 @@ function Ketamine:CreateWindow(opts)
 	--  Toast Notification Stack
 	--========================================================================--
 
+	-- Toasts are positioned manually (no UIListLayout) so the stack can glide
 	local toastStack = create("Frame", {
 		Name = "Notifications",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -18, 1, -18),
-		Size = UDim2.fromOffset(292, 320),
+		Position = UDim2.new(1, -20, 1, -20),
+		Size = UDim2.fromOffset(300, 1),
 		ZIndex = 70,
 	}, gui)
-	create("UIListLayout", {
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
-		Padding = UDim.new(0, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, toastStack)
 	win._toastStack = toastStack
+	win._toasts = {}
 
 	--========================================================================--
 	--  High-Detail Splash Loading Screen
@@ -1580,92 +1589,224 @@ function WindowMT:_applySearchFilter()
 	end
 end
 
+--========================================================================--
+--  Toast Notifications
+--  • Type badge (accent / success / warning / danger), auto-height message
+--  • Enter: slide in from the right with a soft overshoot + fade
+--  • Stack: other toasts glide to their new slots instead of jumping
+--  • Exit: slide right + fade while the slot collapses smoothly
+--  • Hover pauses the timer and reveals ×; click anywhere to dismiss
+--  • Max 4 on screen; all timing uses real frame time
+--========================================================================--
+
+local TOAST_W, TOAST_GAP, TOAST_MAX = 300, 8, 4
+local TOAST_ENTER, TOAST_EXIT = 0.42, 0.24
+
+function WindowMT:_stepToasts(realDt)
+	local list = self._toasts
+	local rdt = realDt or 1 / 60
+	local glide = 1 - math.exp(-rdt * 14)
+	local yCursor = 0
+	-- newest toast is last in the list and sits at the bottom of the stack
+	for i = #list, 1, -1 do
+		local t = list[i]
+		if t.phase ~= "out" then
+			if not t.hover then t.life += rdt end
+			t.enter = math.min(1, t.enter + rdt / TOAST_ENTER)
+			if t.life >= t.duration then t.phase = "out" end
+		else
+			t.exit = math.min(1, t.exit + rdt / TOAST_EXIT)
+		end
+
+		local slot = (t.h + TOAST_GAP) * (1 - easeInOutCubic(t.exit))
+		local targetY = -yCursor
+		yCursor += slot
+		t.y = t.fresh and targetY or lerp(t.y, targetY, glide)
+		t.fresh = false
+
+		local xIn = (1 - easeOutBack(t.enter, 1.0)) * (TOAST_W + 40)
+		local xOut = easeInCubic(t.exit) * 48
+		t.card.Position = UDim2.new(1, xIn + xOut, 1, math.floor(t.y + 0.5))
+
+		local alpha = math.clamp(t.enter * 1.6, 0, 1) * (1 - easeOutCubic(t.exit))
+		t.hoverT = lerp(t.hoverT, t.hover and 1 or 0, 1 - math.exp(-rdt * 16))
+		t.apply(alpha)
+
+		if t.exit >= 1 then
+			t.card:Destroy()
+			table.remove(list, i)
+		end
+	end
+end
+
 function WindowMT:Notify(opts)
 	opts = opts or {}
 	if self.Silent and not opts.Force then return end
+	if not self._toastStack then return end
 	local T = self.Theme
-	local duration = opts.Duration or 3.2
-	local kind = opts.Type or "accent"
-	local barCol = (kind == "danger" and T.Danger) or (kind == "success" and T.Success) or T.Accent
+	local duration = math.max(tonumber(opts.Duration) or 4, 0.8)
+	local KINDS = {
+		accent  = { T.Accent,  "i" },
+		success = { T.Success, nil }, -- check icon
+		warning = { T.Warning, "!" },
+		danger  = { T.Danger,  "!" },
+	}
+	local kind = KINDS[opts.Type or "accent"] or KINDS.accent
+	local col, glyph = kind[1], kind[2]
+	local title = tostring(opts.Title or "Ketamine")
+	local message = tostring(opts.Message or "")
 
-	local card = create("Frame", {
-		Size = UDim2.fromOffset(284, 58),
+	-- Measure the message so the card fits it (wraps to 2 lines, then truncates)
+	local textW = TOAST_W - 50 - 38
+	local msgH = 0
+	if message ~= "" then
+		local ok, size = pcall(function()
+			return TextService:GetTextSize(message, 12, T.FontRegular, Vector2.new(textW, 1000))
+		end)
+		msgH = math.clamp(ok and size.Y or 16, 16, 32)
+	end
+	local h = math.max(52, 12 + 17 + (msgH > 0 and (3 + msgH) or 0) + 14)
+
+	local card = create("TextButton", {
+		Name = "Toast",
+		AutoButtonColor = false,
+		Text = "",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, TOAST_W + 40, 1, 0),
+		Size = UDim2.fromOffset(TOAST_W, h),
 		BackgroundColor3 = T.Card,
 		BackgroundTransparency = 1,
-		ClipsDescendants = true,
 		ZIndex = 71,
 	}, self._toastStack)
-	addCorner(card, 9)
-	local brd = addStroke(card, T.BorderDefault, 1, 1)
+	addCorner(card, 10)
+	local stroke = addStroke(card, T.BorderDefault, 1, 1)
 
-	local accentBar = create("Frame", {
-		Size = UDim2.new(0, 3, 1, 0),
-		BackgroundColor3 = barCol,
-		BorderSizePixel = 0,
+	local badge = create("Frame", {
+		Position = UDim2.fromOffset(12, 12),
+		Size = UDim2.fromOffset(28, 28),
+		BackgroundColor3 = col,
+		BackgroundTransparency = 1,
 		ZIndex = 72,
 	}, card)
+	addPill(badge)
+	local badgeGlyph, badgeIcon
+	if glyph then
+		badgeGlyph = create("TextLabel", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Text = glyph,
+			Font = T.FontSemiBold,
+			TextSize = 14,
+			TextColor3 = col,
+			TextTransparency = 1,
+			ZIndex = 73,
+		}, badge)
+	else
+		badgeIcon = buildIcon(badge, "check", 14, col, 73)
+		badgeIcon.Frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		badgeIcon.Frame.Position = UDim2.fromScale(0.5, 0.5)
+		badgeIcon.Frame.ImageTransparency = 1
+	end
 
-	local tLbl = create("TextLabel", {
+	local titleLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(14, 10),
-		Size = UDim2.new(1, -24, 0, 16),
-		Text = opts.Title or "Ketamine",
+		Position = UDim2.fromOffset(50, 12),
+		Size = UDim2.fromOffset(textW, 17),
+		Text = title,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontSemiBold,
-		TextSize = 12,
+		TextSize = 13,
 		TextColor3 = T.TextPrimary,
 		TextTransparency = 1,
 		ZIndex = 72,
 	}, card)
 
-	local mLbl = create("TextLabel", {
+	local msgLbl = create("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(14, 28),
-		Size = UDim2.new(1, -24, 0, 16),
-		Text = opts.Message or "",
+		Position = UDim2.fromOffset(50, 32),
+		Size = UDim2.fromOffset(textW, msgH),
+		Text = message,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Font = T.FontRegular,
-		TextSize = 11,
+		TextSize = 12,
 		TextColor3 = T.TextSecondary,
 		TextTransparency = 1,
+		Visible = message ~= "",
 		ZIndex = 72,
 	}, card)
 
+	local closeIcon = buildIcon(card, "close", 10, T.TextSecondary, 73)
+	closeIcon.Frame.AnchorPoint = Vector2.new(1, 0)
+	closeIcon.Frame.Position = UDim2.new(1, -12, 0, 13)
+	closeIcon.Frame.ImageTransparency = 1
+
+	-- Inset progress line keeps clear of the rounded corners
+	local progTrack = create("Frame", {
+		Position = UDim2.new(0, 10, 1, -2),
+		Size = UDim2.new(1, -20, 0, 2),
+		BackgroundTransparency = 1,
+		ZIndex = 72,
+	}, card)
 	local prog = create("Frame", {
-		Position = UDim2.new(0, 3, 1, -2),
-		Size = UDim2.new(1, -3, 0, 2),
-		BackgroundColor3 = barCol,
-		BackgroundTransparency = 0.4,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = col,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 72,
-	}, card)
+	}, progTrack)
+	addPill(prog)
 
-	local elapsed = 0
-	self._animators[#self._animators + 1] = function(_, realDt)
-		if not card.Parent then return true end
-		elapsed += (realDt or 1 / 60)
-		local alpha
-		if elapsed < 0.22 then
-			alpha = easeOutCubic(elapsed / 0.22)
-		elseif elapsed < duration - 0.25 then
-			alpha = 1
-		else
-			alpha = 1 - easeOutCubic((elapsed - (duration - 0.25)) / 0.25)
-		end
-		local tr = 1 - alpha
-		card.BackgroundTransparency = lerp(self.LiquidGlass and 0.26 or 0, 1, tr)
-		brd.Transparency = tr
-		accentBar.BackgroundTransparency = tr
-		tLbl.TextTransparency = tr
-		mLbl.TextTransparency = tr
-		prog.Size = UDim2.new(math.clamp(1 - elapsed / duration, 0, 1), -3, 0, 2)
-		if elapsed >= duration then
-			card:Destroy()
-			return true
-		end
-		return false
+	local toast = {
+		card = card, h = h, y = 0, fresh = true,
+		life = 0, duration = duration, enter = 0, exit = 0,
+		phase = "in", hover = false, hoverT = 0,
+	}
+	local win = self
+	function toast.apply(alpha)
+		local fade = function(base) return 1 - (1 - base) * alpha end
+		card.BackgroundTransparency = fade(win.LiquidGlass and 0.18 or 0)
+		stroke.Transparency = fade(0)
+		stroke.Color = T.BorderDefault:Lerp(T.NavBorder, toast.hoverT)
+		badge.BackgroundTransparency = fade(0.86)
+		if badgeGlyph then badgeGlyph.TextTransparency = fade(0) end
+		if badgeIcon then badgeIcon.Frame.ImageTransparency = fade(0) end
+		titleLbl.TextTransparency = fade(0)
+		msgLbl.TextTransparency = fade(0)
+		closeIcon.Frame.ImageTransparency = fade(1 - toast.hoverT)
+		prog.BackgroundTransparency = fade(0.3)
+		prog.Size = UDim2.fromScale(math.clamp(1 - toast.life / toast.duration, 0, 1), 1)
 	end
+
+	card.MouseEnter:Connect(function() toast.hover = true end)
+	card.MouseLeave:Connect(function() toast.hover = false end)
+	card.MouseButton1Click:Connect(function() toast.phase = "out" end)
+
+	local list = self._toasts
+	list[#list + 1] = toast
+	-- Keep at most TOAST_MAX live toasts: retire the oldest first
+	local live = 0
+	for i = #list, 1, -1 do
+		if list[i].phase ~= "out" then
+			live += 1
+			if live > TOAST_MAX then list[i].phase = "out" end
+		end
+	end
+
+	if not self._toastAnimator then
+		self._toastAnimator = true
+		self._animators[#self._animators + 1] = function(_, realDt)
+			self:_stepToasts(realDt)
+			return false
+		end
+	end
+
+	return {
+		Dismiss = function() toast.phase = "out" end,
+	}
 end
 
 function WindowMT:Destroy()
