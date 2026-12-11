@@ -83,7 +83,7 @@ See [`example.lua`](./example.lua) for a full script covering all tabs, widgets,
 ### Window
 | Method | Description |
 | :--- | :--- |
-| `Ketamine:CreateWindow(opts)` | Creates the window (`Title`, `Width`, `Height`, `ToggleKey`, `LiquidGlass`, `CursorGlow`, `CursorGlowSize`, `CursorGlowIntensity`, `CursorGlowSpeed`, `ConfigFolder`, `SkipLoading`, `Theme`) |
+| `Ketamine:CreateWindow(opts)` | Creates the window (`Title`, `Width`, `Height`, `ToggleKey`, `LiquidGlass`, `CursorGlow`, `CursorGlowSize`, `CursorGlowIntensity`, `CursorGlowSpeed`, `CursorGlowColor`, `ConfigFolder`, `SkipLoading`, `Theme`) |
 | `Window:AddTab(name, icon)` | Adds a left-sidebar tab. Built-in icons: `sliders`, `eye`, `zap`, `palette`, `folder`, `search`, `terminal`, `chevron`, `check`, `minus`, `close`, or any custom `rbxassetid://...` |
 | `Window:Toggle(state?)` | Smoothly opens/closes the UI (bound to `K` by default, ignored while typing in textboxes) |
 | `Window:SetToggleKey(keyCode)` | Updates the open/close keybind and sidebar badge |
@@ -98,6 +98,7 @@ See [`example.lua`](./example.lua) for a full script covering all tabs, widgets,
 | `Window:SetScale(scale)` | Scales the UI (`0.75`–`1.30`) |
 | `Window:SetBackdropOpacity(alpha)` | Adjusts shell/card opacity (`0.40`–`1.00`) |
 | `Window:Notify(opts)` | Displays a bottom-right toast (`Title`, `Message`, `Duration`, `Type = "accent" \| "success" \| "danger"`) |
+| `Window.Silent = bool` | Suppresses all toasts while `true` (pass `Force = true` to `Notify` to override) |
 | `Window:BuildConfigTab(tab)` | Populates a tab with the full Save/Load/Delete/JSON Config Manager |
 | `Window:ExportConfig()` / `ImportConfig(json)` | Exports or imports all flagged widgets as JSON |
 | `Window:Destroy()` | Disconnects all hooks and removes the UI cleanly |
