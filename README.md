@@ -1,167 +1,640 @@
 # Ketamine UI
 
-A lightweight, self-contained **Roblox Luau** UI framework featuring an obsidian aesthetic with a Clinical Mint accent, optional **Liquid Glass** translucency, a skeletal-formula **Ketamine (`C₁₃H₁₆ClNO`)** logo, animated **toast notifications**, modal **dialogs**, **tooltips**, multiple **themes**, a live **3D `LocalPlayer` Avatar ESP Preview**, a customizable **Cursor Glow**, and a built-in **JSON/Disk Config Manager**.
-
-## Features
-
-* **Single-Loop Architecture** — All animations, transitions, cursor glow tracking, and 3D ESP projections run inside one unified `RunService.RenderStepped` loop with clean automatic teardown.
-* **Native High-DPI Rendering** — Zero `CanvasGroup` downscaling blur and zero `UIScale` open/close text reflow; uses Roblox's modern `BuilderSans` and `RobotoMono` typefaces with integer sizing.
-* **Obsidian + Liquid Glass** — Dark obsidian surfaces with a signature Clinical Mint accent (`#5EEAD4`), live accent recoloring (Monochrome Platinum and other presets included), and a toggleable Liquid Glass mode (frosted translucent surfaces, `135°` specular sheen, and luminous rim gradients).
-* **Skeletal-Formula Branding** — Monoline skeletal formula of `2-(2-chlorophenyl)-2-(methylamino)cyclohexan-1-one`, generated from regular-hexagon geometry: cyclohexanone C=O, NH–CH₃, and a 2-chlorophenyl ring drawn with an aromatic inner circle. The splash labels O / NH / Cl and draws the molecule in bond by bond; small marks use atom dots.
-* **Left-Side Navigation & Hidden Scrollbars** — Crisp Lucide vector icons, live top-bar widget search filter, smooth dragging, and invisible scrollbars with full wheel/touch scrolling.
-* **Live 3D Avatar ESP Preview** — Clones `Players.LocalPlayer`'s actual 3D character into a lit `ViewportFrame` (`WorldModel`) with 360° drag-to-orbit, real-time 3D-to-2D projected R15/R6 Skeleton, Corner/Full Box, Box Fill, 3D ForceField Chams, Health/Armor bars, Name/Weapon/Distance, Flags, Tracer, and an extensible `Preview:RegisterLayer(id, fn)` API.
-* **Customizable Cursor Glow** — 22-ring Gaussian-feathered spotlight that sits behind content, with configurable color, accent-sync, radius, intensity, and follow smoothness.
-* **Universal & Customizable** — Built-in themes (`Obsidian`, `Midnight`, `Graphite`) or your own theme table, accent override, auto-scaling on small screens, a floating toggle button on touch-only devices, a title/FPS watermark, and a public flag/config API.
-* **Motion** — Tab pages rise and fade in (columns staggered), buttons compress on press, dialogs scale in, sections collapse smoothly.
-* **Toast Notifications** — Type badges (`accent`, `success`, `warning`, `danger`), auto-height messages, slide-in with a soft overshoot, smooth stack reflow, hover-to-pause, click-to-dismiss, and a 4-toast cap.
-* **Built-In Config Manager** — Flag-based serialization supporting Save, Load, Overwrite, Delete (executor filesystem with automatic in-memory fallback), JSON Export/Import, and clipboard copy.
-
-## Repository Structure
+A self-contained UI library for **Roblox Luau**. One `loadstring` gives you a polished, animated window with a sidebar, two-column settings pages, a full set of widgets, notifications, dialogs, themes, saved configs and a live 3D ESP preview.
 
 ```text
-ketamine-ui/
-├── source.lua    # Standalone Ketamine UI library (load via loadstring or require)
-├── example.lua   # Complete example demonstrating every widget, 3D ESP hook & configs
-├── README.md     # Documentation & API reference
-└── LICENSE       # MIT License
+┌────────────┬──────────────────────────────────────────┐
+│  Logo      │  Page title                  Search  – × │
+│            ├────────────────────┬─────────────────────┤
+│  Tab 1     │  Section           │  Section            │
+│  Tab 2     │   toggle  slider   │   dropdown  input   │
+│  Tab 3     │   button  ...      │   keybind   ...     │
+│            │                    │                     │
+│  Toggle  K │                    │                     │
+└────────────┴────────────────────┴─────────────────────┘
 ```
 
-## Quick Start
+---
+
+## Contents
+
+1. [Quick start](#quick-start)
+2. [How it fits together](#how-it-fits-together)
+3. [Creating the window](#creating-the-window)
+4. [Tabs and sections](#tabs-and-sections)
+5. [Widgets](#widgets)
+6. [Notifications, dialogs and tooltips](#notifications-dialogs-and-tooltips)
+7. [Themes and appearance](#themes-and-appearance)
+8. [Saving settings (flags and configs)](#saving-settings-flags-and-configs)
+9. [3D ESP preview](#3d-esp-preview)
+10. [Mobile and small screens](#mobile-and-small-screens)
+11. [Troubleshooting](#troubleshooting)
+12. [API reference](#api-reference)
+13. [Changelog](#changelog)
+
+---
+
+## Quick start
+
+Paste this into your executor and run it:
 
 ```lua
 local Ketamine = loadstring(game:HttpGet(
 	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
 ))()
 
-local Window = Ketamine:CreateWindow({
-	Title       = "Ketamine",
-	Width       = 780,
-	Height      = 540,
-	ToggleKey   = Enum.KeyCode.K,
-	LiquidGlass = false,
-	CursorGlow  = true,
-})
+local Window = Ketamine:CreateWindow({ Title = "My Script" })
 
-local MainTab = Window:AddTab("General", "sliders")
-local Section = MainTab:AddSection("Controls", "left")
+local Main = Window:AddTab("Main", "sliders")
+local Section = Main:AddSection("Player", "left")
 
-local Enabled = Section:AddCheckbox({
-	Flag        = "main.enabled",
-	Text        = "Enable Feature",
-	Description = "Toggle runtime loop",
-	Default     = true,
-	Callback    = function(state)
-		print("Enabled:", state)
+Section:AddToggle({
+	Text     = "Infinite Jump",
+	Default  = false,
+	Callback = function(on)
+		print("Infinite jump:", on)
 	end,
 })
 
-local Speed = Section:AddSlider({
-	Flag     = "main.speed",
-	Text     = "Speed",
-	Min      = 1,
-	Max      = 10,
-	Default  = 2.5,
-	Step     = 0.25,
-	Suffix   = "x",
-	Callback = function(val)
-		print("Speed:", val)
+Section:AddSlider({
+	Text     = "WalkSpeed",
+	Min      = 16,
+	Max      = 100,
+	Default  = 16,
+	Callback = function(value)
+		local humanoid = game.Players.LocalPlayer.Character
+			and game.Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid then humanoid.WalkSpeed = value end
 	end,
 })
 
-Section:AddButton({
-	Text     = "Reset",
-	Variant  = "primary",
-	Callback = function()
-		Enabled:Set(false)
-		Speed:Set(1)
-		Window:Notify({ Title = "Reset", Message = "Settings restored.", Type = "success" })
-	end,
-})
+Window:Notify({ Title = "Loaded", Message = "Press K to hide or show the menu.", Type = "success" })
 ```
 
-See [`example.lua`](./example.lua) for a full script covering all tabs, widgets, 3D ESP Preview, Liquid Glass, Cursor Glow customization, and Configs.
+You'll see a short splash, then the window. Press **K** to hide and show it. Drag it by the top bar or the logo.
 
-## API Reference
+For a script that uses every feature, see [`example.lua`](./example.lua).
 
-### Window
-| Method | Description |
-| :--- | :--- |
-| `Ketamine:CreateWindow(opts)` | Creates the window (`Title`, `Width`, `Height`, `ToggleKey`, `Theme` = name or table, `Accent`, `LiquidGlass`, `CursorGlow`, `CursorGlowSize`, `CursorGlowIntensity`, `CursorGlowSpeed`, `CursorGlowColor`, `Watermark`, `AutoScale` = true, `MobileButton`, `AutoLoad`, `ConfigFolder`, `SkipLoading`) |
-| `Ketamine.Themes` | Built-in theme tables (`Obsidian`, `Midnight`, `Graphite`); add your own and pass its name |
-| `Window:AddTab(name, icon)` | Adds a left-sidebar tab. Built-in icons: `sliders`, `eye`, `zap`, `palette`, `folder`, `search`, `terminal`, `chevron`, `check`, `minus`, `close`, or any custom `rbxassetid://...` |
-| `Window:Toggle(state?)` | Smoothly opens/closes the UI (bound to `K` by default, ignored while typing in textboxes) |
-| `Window:SetToggleKey(keyCode)` | Updates the open/close keybind and sidebar badge |
-| `Window:SetAccent(color3)` | Recolors the entire UI live |
-| `Window:SetLiquidGlass(bool)` | Toggles Liquid Glass frosted refraction & rim highlights |
-| `Window:SetCursorGlow(bool)` | Enables or disables the mouse-tracking spotlight |
-| `Window:SetCursorGlowSyncAccent(bool)` | Syncs glow color to UI accent or uses custom color |
-| `Window:SetCursorGlowColor(color3)` | Sets custom glow color |
-| `Window:SetCursorGlowSize(px)` | Sets glow diameter (`80`–`420`) |
-| `Window:SetCursorGlowIntensity(mult)` | Sets glow brightness multiplier (`0.1`–`2.5`) |
-| `Window:SetCursorGlowSpeed(speed)` | Sets exponential follow stiffness (`2`–`30`) |
-| `Window:SetScale(scale)` | Scales the UI (`0.5`–`1.30`); disables auto-scale |
-| `Window:SetBackdropOpacity(alpha)` | Adjusts shell/card opacity (`0.40`–`1.00`) |
-| `Window:Notify(opts)` | Shows a bottom-right toast (`Title`, `Message`, `Duration` = 4, `Type = "accent" \| "success" \| "warning" \| "danger"`, `Force`). Returns `{ Dismiss = function }`. Hover pauses the timer; click dismisses |
-| `Window.Silent = bool` | Suppresses all toasts while `true` (pass `Force = true` to `Notify` to override) |
-| `Window:Dialog(opts)` | Modal dialog (`Title`, `Content`, `Buttons = { { Text, Variant, Callback } }`, `Dismissible` = true, `OnClose(result)`). Returns `{ Close = function }` |
-| `Window:SetWatermark(text \| true \| false)` | Shows/hides the top-right title · fps · clock pill |
-| `Window:SelectTab(nameOrIndex)` | Switches tabs with the page transition |
-| `Window:GetFlag(name)` / `SetFlag(name, value)` | Read or set any flagged widget |
-| `Window:SaveConfig(name)` / `LoadConfig(name)` / `ListConfigs()` | Config profiles without the Configs tab |
-| `Window:BuildConfigTab(tab)` | Populates a tab with the full Save/Load/Delete/JSON Config Manager |
-| `Window:ExportConfig()` / `ImportConfig(json)` | Exports or imports all flagged widgets as JSON |
-| `Window:Destroy()` | Disconnects all hooks and removes the UI cleanly |
+---
 
-### Sections & Widgets
-Create sections with `Tab:AddSection(title, "left" | "right", { Collapsible, Collapsed, Tooltip })`. Every interactive widget supports `Flag = "unique.key"` for automatic config persistence, `Tooltip = "text"`, and returns an object with `:Get()` and `:Set(value)`.
+## How it fits together
 
-* `Section:AddCheckbox(opts)` / `Section:AddToggle(opts)` — `{ Text, Description, Default, Flag, Callback }`
-* `Section:AddSlider(opts)` — `{ Text, Min, Max, Default, Step, Suffix, Flag, Callback }`
-* `Section:AddButton(opts)` — `{ Text, Variant = "primary" | "secondary" | "danger", Callback }` (`:SetText(str)`, `:Fire()`)
-* `Section:AddTextbox(opts)` — `{ Text, Placeholder, Default, Numeric, Flag, Callback }`
-* `Section:AddDropdown(opts)` — `{ Text, Options, Default, Multi, Flag, Callback }` (`:SetOptions(tbl)`)
-* `Section:AddKeybind(opts)` — `{ Text, Default, Flag, Callback }` (`Callback(keyCode)` fires when the bind changes; click the chip, press a key, `Esc` or click away to cancel)
-* `Section:AddColorWheel(opts)` / `Section:AddColorPicker(opts)` — `{ Text, Default, Expanded, Flag, Callback }` (`:GetHex()`)
-* `Section:AddLabel(text | { Text, Color, RichText })` (`:Set(text)`)
-* `Section:AddParagraph({ Title, Content })` (`:Set(title, content)`)
-* `Section:AddDivider(caption?)`
-* `Section:AddProgressBar({ Text, Min, Max, Default, Suffix, Color })` (`:Set(value)`, `:SetText(text)`)
-* `Section:AddSegmented({ Text, Options, Default, Flag, Callback })`
-* `Section:AddESPPreview(opts)` — `{ Height, Color, ChamsColor, LockColor }` (`:Set(key, value)`, `:SetState(tbl)`, `:Refresh()`, `:RegisterLayer(id, fn)`, `:UnregisterLayer(id)`, `:ReloadAvatar()`)
+The library is built from four layers:
 
-### Integrating Custom ESP Layers into the 3D Preview
+| Layer | What it is | Created with |
+| :--- | :--- | :--- |
+| **Window** | The whole UI, with its sidebar and top bar | `Ketamine:CreateWindow(options)` |
+| **Tab** | A page, listed in the sidebar | `Window:AddTab(name, icon)` |
+| **Section** | A card on a page, in the left or right column | `Tab:AddSection(title, "left" or "right")` |
+| **Widget** | A control inside a section (toggle, slider, ...) | `Section:AddToggle({...})` and friends |
 
-Use `Preview:RegisterLayer(id, fn)` to draw any custom 2D or 3D ESP element directly onto the live rotating 3D `LocalPlayer` avatar:
+Every widget is created from a table of options and returns an object you can keep:
 
 ```lua
-Preview:RegisterLayer("MyCustomESP", function(layerFrame, rig, state, avatarModel)
-	-- `rig` contains live 3D->2D projected Vector2 positions:
-	-- rig.Head, rig.Neck, rig.Torso, rig.Pelvis,
-	-- rig.LeftShoulder, rig.LeftElbow, rig.LeftHand,
-	-- rig.RightShoulder, rig.RightElbow, rig.RightHand,
-	-- rig.LeftHip, rig.LeftKnee, rig.LeftFoot,
-	-- rig.RightHip, rig.RightKnee, rig.RightFoot,
-	-- rig.Bounds = { X, Y, W, H }
-	-- Joints are nil until the avatar has loaded (or if the rig lacks that part),
-	-- so check before use. A layer that errors is warned about once and skipped.
-	if not rig.Head then return end
+local Speed = Section:AddSlider({ Text = "Speed", Min = 1, Max = 10, Default = 5 })
+
+print(Speed:Get())  -- 5
+Speed:Set(8)        -- moves the slider and runs its Callback
+```
+
+Three options work on almost every widget:
+
+* **`Callback`** runs when the user changes the value. It receives the new value.
+* **`Flag = "some.unique.name"`** registers the widget for [saving and loading](#saving-settings-flags-and-configs).
+* **`Tooltip = "text"`** shows a hint when the user hovers the widget.
+
+---
+
+## Creating the window
+
+```lua
+local Window = Ketamine:CreateWindow({
+	Title        = "Ketamine",
+	ToggleKey    = Enum.KeyCode.K,
+	Theme        = "Obsidian",
+	Watermark    = true,
+	ConfigFolder = "MyScriptConfigs",
+})
+```
+
+Every option is optional:
+
+| Option | Default | What it does |
+| :--- | :--- | :--- |
+| `Title` | `"Ketamine"` | Name shown in the sidebar and watermark |
+| `Width`, `Height` | `780`, `540` | Window size in pixels |
+| `ToggleKey` | `Enum.KeyCode.K` | Key that hides and shows the window (ignored while typing in a text box) |
+| `Theme` | `"Obsidian"` | `"Obsidian"`, `"Midnight"`, `"Graphite"`, or a table of colors (see [Themes](#themes-and-appearance)) |
+| `Accent` | theme's accent | A `Color3` to override only the accent color |
+| `LiquidGlass` | `false` | Frosted, translucent surfaces |
+| `CursorGlow` | `true` | Soft light that follows the mouse over the window |
+| `CursorGlowColor` | accent | Glow color when not synced to the accent |
+| `CursorGlowSize` | `220` | Glow diameter in pixels (`80`–`420`) |
+| `CursorGlowIntensity` | `1` | Glow brightness (`0.1`–`2.5`) |
+| `CursorGlowSpeed` | `11` | How tightly the glow follows the mouse (`2`–`30`) |
+| `Watermark` | off | `true` or a text string: a top-right pill with title, FPS and time |
+| `AutoScale` | `true` | Shrinks the window to fit small screens |
+| `MobileButton` | automatic | Floating open/close button; on by default for touch-only devices |
+| `AutoLoad` | none | Name of a saved config to apply on start |
+| `ConfigFolder` | `"KetamineConfigs"` | Folder for saved configs |
+| `SkipLoading` | `false` | Skip the splash screen |
+
+Running a script again automatically closes the previous window, so you never end up with two.
+
+---
+
+## Tabs and sections
+
+```lua
+local Combat  = Window:AddTab("Combat", "zap")
+local Visuals = Window:AddTab("Visuals", "eye")
+
+local Aim   = Combat:AddSection("Aim", "left")
+local Extra = Combat:AddSection("Extra", "right", {
+	Collapsible = true,   -- click the header to fold it
+	Collapsed   = false,  -- start open or closed
+	Tooltip     = "Rarely used settings",
+})
+```
+
+* **Tab icons:** `sliders`, `eye`, `zap`, `palette`, `folder`, `search`, `terminal`, `chevron`, `check`, `minus`, `close`, or any `"rbxassetid://..."` image.
+* **Columns:** sections stack top to bottom in their column. Use `"left"` and `"right"` to balance the page.
+* **Switching tabs from code:** `Window:SelectTab("Visuals")` or `Window:SelectTab(2)`.
+* **Search:** the top-bar search box filters widgets on every page by their text.
+
+---
+
+## Widgets
+
+### Toggle
+
+An on/off switch. `AddCheckbox` is the same thing.
+
+```lua
+local Enabled = Section:AddToggle({
+	Text        = "Enable ESP",
+	Description = "Optional second line of text",
+	Default     = true,
+	Flag        = "esp.enabled",
+	Callback    = function(on) end,
+})
+```
+
+Returns `:Get()` → `boolean` and `:Set(boolean)`.
+
+### Slider
+
+```lua
+local Fov = Section:AddSlider({
+	Text     = "Field of View",
+	Min      = 30,
+	Max      = 120,
+	Default  = 90,
+	Step     = 1,      -- use 0.1, 0.25, ... for decimals
+	Suffix   = "°",    -- shown after the number
+	Flag     = "aim.fov",
+	Callback = function(value) end,
+})
+```
+
+Values snap to `Step`, and the label shows as many decimals as the step has. Returns `:Get()` → `number` and `:Set(number)`.
+
+### Button
+
+```lua
+local Btn = Section:AddButton({
+	Text     = "Teleport",
+	Variant  = "primary",  -- "primary" (filled), "secondary" (default) or "danger"
+	Callback = function() end,
+})
+```
+
+Returns `:SetText(text)` and `:Fire()`, which runs the callback from code.
+
+### Text input
+
+```lua
+local Name = Section:AddTextbox({
+	Text        = "Target name",
+	Placeholder = "Type a username...",
+	Default     = "",
+	Numeric     = false,   -- true only accepts numbers
+	Flag        = "target.name",
+	Callback    = function(text) end,  -- runs when the box loses focus with a new value
+})
+```
+
+Returns `:Get()` → `string` and `:Set(string)`.
+
+### Dropdown
+
+```lua
+local Mode = Section:AddDropdown({
+	Text     = "Mode",
+	Options  = { "Legit", "Rage", "Off" },
+	Default  = "Legit",
+	Flag     = "aim.mode",
+	Callback = function(choice) end,
+})
+
+local Targets = Section:AddDropdown({
+	Text     = "Targets",
+	Options  = { "Players", "NPCs", "Visible Only" },
+	Multi    = true,                          -- pick several
+	Default  = { "Players", "Visible Only" },
+	Callback = function(list) print(table.concat(list, ", ")) end,
+})
+```
+
+Single dropdowns return a string; multi dropdowns return a list. Use `:SetOptions(newList)` to change the choices later.
+
+### Segmented control
+
+A row of choices with a sliding highlight. It works like a single dropdown, but every option is visible at once.
+
+```lua
+local Speed = Section:AddSegmented({
+	Text     = "Speed",
+	Options  = { "Slow", "Normal", "Fast" },
+	Default  = "Normal",
+	Flag     = "move.preset",
+	Callback = function(choice) end,
+})
+```
+
+### Keybind
+
+Lets the user pick a key. Click the key box, then press a key. `Esc` or clicking elsewhere cancels.
+
+```lua
+local FlyKey = Section:AddKeybind({
+	Text     = "Fly key",
+	Default  = Enum.KeyCode.F,
+	Flag     = "keys.fly",
+	Callback = function(keyCode) print("Rebound to", keyCode.Name) end,
+})
+```
+
+The callback runs when the **binding changes**, not when the key is pressed. To act on the key, read the current binding:
+
+```lua
+game:GetService("UserInputService").InputBegan:Connect(function(input, typing)
+	if not typing and input.KeyCode == FlyKey:Get() then
+		-- toggle flying
+	end
 end)
 ```
+
+To let users rebind the menu key itself, call `Window:SetToggleKey(keyCode)` from the callback.
+
+### Color picker
+
+```lua
+local EspColor = Section:AddColorWheel({   -- AddColorPicker is the same
+	Text     = "ESP color",
+	Default  = Color3.fromRGB(94, 234, 212),  -- or a hex string like "#5EEAD4"
+	Expanded = false,                          -- start folded
+	Flag     = "esp.color",
+	Callback = function(color, hex) end,
+})
+```
+
+Returns `:Get()` → `Color3`, `:GetHex()` → `"#RRGGBB"` and `:Set(color or hex)`.
+
+### Label and paragraph
+
+```lua
+local Status = Section:AddLabel("Status: idle")
+Status:Set("Status: running")
+
+Section:AddLabel({ Text = "<b>Bold</b> and <font color=\"#5EEAD4\">color</font>", RichText = true })
+
+Section:AddParagraph({
+	Title   = "How it works",
+	Content = "Longer text wraps onto as many lines as it needs.",
+})
+```
+
+### Divider
+
+```lua
+Section:AddDivider()              -- a plain line
+Section:AddDivider("Advanced")    -- a line with a caption
+```
+
+### Progress bar
+
+```lua
+local Loading = Section:AddProgressBar({
+	Text    = "Loading assets",
+	Min     = 0,
+	Max     = 100,
+	Default = 0,
+	Suffix  = "%",       -- or " MB", " items", ...
+	-- Color = Color3.fromRGB(251, 191, 36),
+})
+
+Loading:Set(65)  -- the fill eases to the new value
+```
+
+---
+
+## Notifications, dialogs and tooltips
+
+### Notifications
+
+```lua
+Window:Notify({
+	Title    = "Saved",
+	Message  = "Your settings were written to disk.",
+	Type     = "success",  -- "accent" (default), "success", "warning" or "danger"
+	Duration = 4,          -- seconds
+})
+```
+
+Notifications slide in at the bottom-right and stack up to four at a time. Hovering pauses the timer, and clicking dismisses. `Notify` returns a handle, so you can close one yourself:
+
+```lua
+local Pinned = Window:Notify({ Title = "Working...", Duration = 3600 })
+-- later
+Pinned.Dismiss()
+```
+
+Set `Window.Silent = true` to mute all notifications. Pass `Force = true` to show one anyway.
+
+### Dialogs
+
+A pop-up that dims the screen and waits for a choice:
+
+```lua
+Window:Dialog({
+	Title   = "Unload?",
+	Content = "This closes the menu.",
+	Buttons = {
+		{ Text = "Cancel" },
+		{ Text = "Unload", Variant = "danger", Callback = function() Window:Destroy() end },
+	},
+	Dismissible = true,  -- clicking the dark backdrop closes it
+	OnClose = function(pressed) print("Closed with", pressed) end,
+})
+```
+
+Button variants are `"primary"`, `"secondary"` and `"danger"`. By default the last button is primary.
+
+### Tooltips
+
+Add `Tooltip = "..."` to any widget or to `AddSection`'s options. The hint fades in after a short hover and follows the mouse.
+
+---
+
+## Themes and appearance
+
+### Built-in themes
+
+```lua
+Ketamine:CreateWindow({ Theme = "Midnight" })   -- "Obsidian" (default), "Midnight", "Graphite"
+Ketamine:CreateWindow({ Accent = Color3.fromRGB(167, 139, 250) })  -- only change the accent
+```
+
+### Custom themes
+
+Pass a table with only the colors you want to change:
+
+```lua
+Ketamine:CreateWindow({
+	Theme = {
+		Shell  = Color3.fromRGB(12, 10, 16),
+		Card   = Color3.fromRGB(22, 18, 30),
+		Accent = Color3.fromRGB(244, 114, 182),
+	},
+})
+```
+
+You can also register it once and refer to it by name:
+
+```lua
+Ketamine.Themes.Rose = { Accent = Color3.fromRGB(244, 114, 182) }
+Ketamine:CreateWindow({ Theme = "Rose" })
+```
+
+**Theme keys:**
+* **Surfaces:** `Shell`, `Sidebar`, `Card`, `Input`, `Elevated`, `Hover`, `NavActive`
+* **Borders:** `BorderSubtle`, `BorderDefault`, `NavBorder`
+* **Accent and status:** `Accent`, `AccentDeep`, `Success`, `Warning`, `Danger`, `DangerText`, `DangerBg`, `DangerBorder`
+* **Text:** `TextPrimary`, `TextSecondary`, `TextMuted`
+* **Fonts:** `FontRegular`, `FontMedium`, `FontSemiBold`, `FontMono`
+* **Animation:** `AnimSpeed`
+
+Themes apply when the window is created. To change a theme, close the window and create it again.
+
+### Changing the look while running
+
+| Call | Effect |
+| :--- | :--- |
+| `Window:SetAccent(color3)` | Recolors every accent element live |
+| `Window:SetLiquidGlass(bool)` | Frosted glass on or off |
+| `Window:SetScale(number)` | UI size, `0.5`–`1.3` (turns off auto-scale) |
+| `Window:SetBackdropOpacity(number)` | Window opacity, `0.4`–`1` |
+| `Window.SmoothMotion = bool` | Turn animations off for instant changes |
+| `Window:SetCursorGlow(bool)` | Cursor glow on or off |
+| `Window:SetCursorGlowSyncAccent(bool)` | Glow follows the accent color, or uses its own |
+| `Window:SetCursorGlowColor(color3)` | Glow color |
+| `Window:SetCursorGlowSize(px)` | Glow size |
+| `Window:SetCursorGlowIntensity(number)` | Glow brightness |
+| `Window:SetCursorGlowSpeed(number)` | Glow follow speed |
+| `Window:SetWatermark(text or true/false)` | Show, rename or hide the watermark |
+
+---
+
+## Saving settings (flags and configs)
+
+Give a widget a `Flag` and its value becomes part of the saved config:
+
+```lua
+Section:AddToggle({ Text = "ESP", Flag = "esp.enabled" })
+Section:AddSlider({ Text = "FOV", Min = 30, Max = 120, Flag = "aim.fov" })
+```
+
+### Read and change flags from code
+
+```lua
+print(Window:GetFlag("aim.fov"))  -- current value
+Window:SetFlag("aim.fov", 100)     -- moves the slider and runs its callback
+```
+
+### Save and load
+
+```lua
+Window:SaveConfig("legit")        -- writes every flagged value
+Window:LoadConfig("legit")        -- applies them again
+print(Window:ListConfigs())       -- { "default", "legit", ... }
+
+Ketamine:CreateWindow({ AutoLoad = "legit" })  -- load on start
+```
+
+### Built-in Configs tab
+
+One line adds a full manager with save, load, overwrite, delete, JSON import/export and copy to clipboard:
+
+```lua
+Window:BuildConfigTab(Window:AddTab("Configs", "folder"))
+```
+
+**Where configs are stored:** in your executor's workspace, as `<ConfigFolder>/<name>.json`. If your executor has no file functions (`writefile`, `readfile`, `isfile`, `listfiles`), configs are kept in memory and are lost when you leave the game.
+
+For your own storage, `Window:ExportConfig()` returns a JSON string and `Window:ImportConfig(json)` applies one.
+
+---
+
+## 3D ESP preview
+
+`AddESPPreview` shows your own avatar in 3D with ESP drawn over it, so users can see what each setting does before turning it on.
+
+```lua
+local Preview = Section:AddESPPreview({ Height = 316 })
+
+Section:AddToggle({ Text = "Box", Default = true, Callback = function(v) Preview:Set("Box", v) end })
+Section:AddDropdown({ Text = "Box Style", Options = { "Corners", "Full" }, Default = "Corners",
+	Callback = function(v) Preview:Set("BoxStyle", v) end })
+```
+
+**Settings you can change with `Preview:Set(name, value)`:**
+* **On/off switches:** `Enabled`, `Box`, `BoxFill`, `Chams`, `Skeleton`, `HealthBar`, `ArmorBar`, `NameTag`, `Distance`, `Weapon`, `Tracer`, `HeadDot`, `Flags`
+* **Other values:** `BoxStyle` (`"Corners"` / `"Full"`), `Color`, `ChamsColor`, `Health`, `Armor`, `TargetName`, `WeaponName`, `DistMeters`
+
+Change several at once with `Preview:SetState({ Box = false, Tracer = true })`. Drag the preview to rotate the avatar.
+
+### Drawing your own ESP on the preview
+
+```lua
+Preview:RegisterLayer("MyCrosshair", function(layer, rig, state, avatarModel)
+	-- layer: a Frame covering the preview; put your drawings in it
+	-- rig: 2D screen points for the avatar's joints, plus rig.Bounds = { X, Y, W, H }
+	--   Head, Neck, Torso, Pelvis, LeftShoulder, LeftElbow, LeftHand,
+	--   RightShoulder, RightElbow, RightHand, LeftHip, LeftKnee, LeftFoot,
+	--   RightHip, RightKnee, RightFoot
+	-- state: the current preview settings (state.Enabled, state.Color, ...)
+	if not rig.Head then return end   -- joints are missing until the avatar loads
+	-- position a Frame at rig.Head.X, rig.Head.Y ...
+end)
+```
+
+Your function runs every frame. If it errors, the library warns once in the console and keeps running. Call `Preview:Refresh()` after changing something your layer reads, `Preview:UnregisterLayer(id)` to remove it, and `Preview:ReloadAvatar()` to re-copy your character.
+
+---
+
+## Mobile and small screens
+
+* **Auto-scale:** on small screens the window shrinks to fit, unless you call `SetScale` yourself. To turn this off, pass `AutoScale = false`.
+* **Toggle button:** on touch-only devices, a floating logo button appears at the left edge. Tap it to open or close the menu, or drag it anywhere. Force it on or off with `MobileButton = true` or `MobileButton = false`.
+
+---
+
+## Troubleshooting
+
+**The old UI still appears after an update.**
+GitHub and some executors cache downloads for a few minutes. Add a throwaway query to the URL so every run gets a fresh copy:
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua?v=" .. os.time()))()
+```
+
+Check what loaded with `print(Ketamine.Version)`. `example.lua` already does both and stops with a clear message if the library is too old.
+
+**`invalid argument #1 to 'pairs' (table expected, got string)` in `CreateWindow`.**
+You passed `Theme = "Name"` to a library older than v3.3. Load the current `main` as shown above.
+
+**Nothing appears and there's no error.**
+Make sure your script calls `Ketamine:CreateWindow(...)`, not only `loadstring`. Then wrap the setup to see any error:
+
+```lua
+local ok, err = xpcall(function()
+	local Window = Ketamine:CreateWindow({ Title = "Test" })
+	Window:AddTab("Main", "sliders"):AddSection("Test", "left"):AddToggle({ Text = "It works" })
+end, debug.traceback)
+print(ok and "window created" or err)
+```
+
+**The menu key does nothing.**
+Keys are ignored while a text box has focus. Click away from any text box, then press the key. Check the key shown at the bottom of the sidebar.
+
+---
+
+## API reference
+
+### Library
+
+| Member | Description |
+| :--- | :--- |
+| `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
+| `Ketamine.Themes` | Table of named themes |
+| `Ketamine.Version` | Version string, e.g. `"3.3.0"` |
+
+### Window
+
+| Method | Description |
+| :--- | :--- |
+| `AddTab(name, icon)` | Adds a sidebar tab |
+| `SelectTab(nameOrIndex)` | Switches to a tab |
+| `Toggle(state?)` | Shows or hides the window |
+| `SetToggleKey(keyCode)` | Changes the show/hide key |
+| `Notify(options)` | Shows a notification, returns `{ Dismiss }` |
+| `Dialog(options)` | Shows a dialog, returns `{ Close }` |
+| `SetWatermark(text or true/false)` | Show, rename or hide the watermark pill |
+| `GetFlag(name)` / `SetFlag(name, value)` | Read or change a flagged widget |
+| `SaveConfig(name)` / `LoadConfig(name)` / `ListConfigs()` | Config profiles |
+| `ExportConfig()` / `ImportConfig(json)` | Configs as JSON |
+| `BuildConfigTab(tab)` | Fills a tab with the config manager |
+| `SetAccent`, `SetLiquidGlass`, `SetScale`, `SetBackdropOpacity`, `SetCursorGlow*` | See [Themes and appearance](#themes-and-appearance) |
+| `Destroy()` | Removes the UI and disconnects everything |
+| `Silent`, `SmoothMotion`, `Theme`, `Flags`, `Scale` | Fields you can read (or set, for `Silent` and `SmoothMotion`) |
+
+### Tab
+
+| Method | Description |
+| :--- | :--- |
+| `AddSection(title, "left" or "right", { Collapsible, Collapsed, Tooltip })` | Adds a section card |
+| `Select()` | Switches to this tab |
+
+### Section
+
+| Method | Key options | Returns |
+| :--- | :--- | :--- |
+| `AddToggle` / `AddCheckbox` | `Text`, `Description`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddSlider` | `Text`, `Min`, `Max`, `Default`, `Step`, `Suffix`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddButton` | `Text`, `Variant`, `Callback` | `SetText`, `Fire` |
+| `AddTextbox` | `Text`, `Placeholder`, `Default`, `Numeric`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions` |
+| `AddSegmented` | `Text`, `Options`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddKeybind` | `Text`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddColorWheel` / `AddColorPicker` | `Text`, `Default`, `Expanded`, `Flag`, `Callback` | `Get`, `GetHex`, `Set` |
+| `AddLabel` | `Text`, `Color`, `RichText` | `Get`, `Set` |
+| `AddParagraph` | `Title`, `Content` | `Get`, `Set(title, content)` |
+| `AddDivider` | caption text | — |
+| `AddProgressBar` | `Text`, `Min`, `Max`, `Default`, `Suffix`, `Color` | `Get`, `Set`, `SetText` |
+| `AddESPPreview` | `Height`, `Color`, `ChamsColor`, `LockColor` | `Set`, `SetState`, `Refresh`, `RegisterLayer`, `UnregisterLayer`, `ReloadAvatar` |
+
+All widgets also accept `Tooltip`.
+
+---
 
 ## Changelog
 
 **v3.3.0**
-* New widgets: Label, Paragraph, Divider, Progress Bar, Segmented control; collapsible sections; tooltips on any widget
-* Dialogs, watermark, mobile toggle button, auto-scale for small screens
-* Themes (`Obsidian`, `Midnight`, `Graphite`, custom), `Accent` option, flag/config API, `AutoLoad`, `SelectTab`
-* Motion: tab page transitions, button press, dialog scale-in, section collapse
-* Fixes: cursor glow centring (top-bar inset), ESP box no longer cut off in narrow columns
+* **New widgets:** Label, Paragraph, Divider, Progress Bar, Segmented control; collapsible sections; tooltips on everything.
+* **Window features:** dialogs, watermark, mobile toggle button, auto-scale for small screens.
+* **Customization:** themes (`Obsidian`, `Midnight`, `Graphite`, custom), `Accent` option, flag and config API, `AutoLoad`, `SelectTab`.
+* **Motion:** tab page transitions, button press feedback, dialog scale-in, section collapse.
+* **Visuals:** the logo is the exact ketamine skeletal formula; keybind boxes size to the key name.
+* **Fixes:** cursor glow centering; ESP box no longer cut off in narrow columns.
 
 **v3.2.0**
-* Skeletal-formula logo, Clinical Mint default accent, top accent hairline, molecule watermark
-* Rebuilt toast notifications (type badges, motion, hover/dismiss, `warning` type, `Dismiss()` handle)
-* UI pass: higher-contrast text (nothing below 11px), compact sidebar header, solid primary buttons and toggles, aligned sliders, neutral window controls
-* Fixes: config filename pattern, cursor glow and color wheel inset offsets, real-time animation with Smooth Interpolation off, ESP preview at UI scale ≠ 1, slider float noise, keybind listening, multi-dropdown `Set`, `Window.Silent`
+* Skeletal-formula logo with a draw-in on the splash, Clinical Mint accent, rebuilt notifications.
+
+**v3.1.0**
+* Readability and layout pass, plus many bug fixes (config filenames, slider precision, keybind listening, multi-dropdowns, ESP at non-default UI scale).
+
+---
 
 ## License
 
