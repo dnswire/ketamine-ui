@@ -3812,11 +3812,16 @@ function SectionMT:AddESPPreview(opts)
 		if not gotBounds then
 			minX, minY, maxX, maxY = sw * 0.30, sh * 0.16, sw * 0.70, sh * 0.80
 		else
-			-- Tight breathing margin around the 3D avatar
-			minX = math.clamp(minX - 6, 26, math.max(26, sw - 40))
-			minY = math.clamp(minY - 6, 30, math.max(30, sh - 60))
-			maxX = math.clamp(maxX + 6, minX + 36, math.max(minX + 36, sw - 54))
-			maxY = math.clamp(maxY + 4, minY + 60, math.max(minY + 60, sh - 28))
+			-- Hug the projected silhouette; only keep it inside the stage.
+			-- (Clamping to reserve label space used to cut the box through the
+			-- avatar in narrow columns, which made the ESP look offset.)
+			local PAD = 4
+			minX = math.max(minX - PAD, 2)
+			minY = math.max(minY - PAD, 2)
+			maxX = math.min(maxX + PAD, sw - 2)
+			maxY = math.min(maxY + PAD, sh - 2)
+			if maxX < minX + 8 then maxX = minX + 8 end
+			if maxY < minY + 8 then maxY = minY + 8 end
 		end
 
 		local bx, by = math.floor(minX + 0.5), math.floor(minY + 0.5)
