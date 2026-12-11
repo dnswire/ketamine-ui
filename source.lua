@@ -4653,7 +4653,7 @@ function WindowMT:SetWatermark(textOrEnabled)
 			Name = "Watermark",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -16, 0, 16),
-			Size = UDim2.fromOffset(0, 30),
+			Size = UDim2.fromOffset(0, 32),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundColor3 = T.Card,
 			ZIndex = 65,
@@ -4668,19 +4668,20 @@ function WindowMT:SetWatermark(textOrEnabled)
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}, frame)
 		local tile = create("Frame", {
-			Size = UDim2.fromOffset(20, 20),
+			Size = UDim2.fromOffset(24, 24),
 			BackgroundColor3 = T.Accent,
 			BackgroundTransparency = 0.88,
 			LayoutOrder = 1,
 			ZIndex = 66,
 		}, frame)
-		addCorner(tile, 5)
-		local mark = buildKetamineLogo(tile, 17, 13, T.Accent, 0.9, "header", 67)
+		addCorner(tile, 6)
+		-- Lines must stay >= ~1.2px: Roblox drops sub-pixel frames, which hid the mark
+		local mark = buildKetamineLogo(tile, 22, 17, T.Accent, 1.2, "header", 67)
 		mark.Container.AnchorPoint = Vector2.new(0.5, 0.5)
 		mark.Container.Position = UDim2.fromScale(0.5, 0.5)
 		local text = create("TextLabel", {
 			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(0, 30),
+			Size = UDim2.fromOffset(0, 32),
 			AutomaticSize = Enum.AutomaticSize.X,
 			Text = label,
 			Font = T.FontMono,
