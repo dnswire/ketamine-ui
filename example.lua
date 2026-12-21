@@ -1,14 +1,7 @@
---[[
-    Ketamine UI Framework v3.9.0 — Full Feature Example
-    Loads the library through the key loader (github.com/dnswire/ketamine-ui).
---]]
+-- Ketamine UI — Full Feature Example
 
--- The loader opens a key window: paste your access key and the Ketamine splash
--- plays into the UI. To skip the window, set your key first:
---   getgenv().KETAMINE_KEY = "KTM-..."
--- The "?v=" query always fetches a fresh loader.
-local LOADER_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
-local Ketamine = loadstring(game:HttpGet(LOADER_URL .. "?v=" .. tostring(os.time())))()
+local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
+local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
 
 -- This example uses v3.9 APIs (keybind modes, color swatches, fonts, dialogs...). Fail loudly
 -- with a clear message instead of a cryptic error if an older library loads.

@@ -29,20 +29,19 @@ A self-contained UI library for **Roblox Luau**. One `loadstring` gives you a po
 8. [Saving settings (flags and configs)](#saving-settings-flags-and-configs)
 9. [3D ESP preview](#3d-esp-preview)
 10. [Mobile and small screens](#mobile-and-small-screens)
-11. [Access keys](#access-keys)
-12. [Troubleshooting](#troubleshooting)
-13. [API reference](#api-reference)
-14. [Changelog](#changelog)
+11. [Troubleshooting](#troubleshooting)
+12. [API reference](#api-reference)
+13. [Changelog](#changelog)
 
 ---
 
 ## Quick start
 
-Ketamine UI loads through a key loader: you need an access key from the owner. Run this, paste your key into the key window, and press **Continue**. Once the key is accepted, the Ketamine loading animation plays into your UI:
+Load [`source.lua`](./source.lua) directly from GitHub and create a window.
 
 ```lua
 local Ketamine = loadstring(game:HttpGet(
-	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
+	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
 ))()
 
 local Window = Ketamine:CreateWindow({ Title = "My Script" })
@@ -660,38 +659,19 @@ Your function runs every frame. If it errors, the library warns once in the cons
 
 ---
 
-## Access keys
-
-The library isn't loaded straight from GitHub. `loader.lua` sends your key to the Ketamine auth server, which returns the library only for a valid key:
-
-* **Key window:** with no key set, the loader opens a small window. Paste your key and press **Continue** (or Enter). Wrong, expired or revoked keys show the reason right there.
-* **Remember this key** (on by default) saves it as `ketamine_key.txt` in your executor's folder, so next time the window checks it automatically.
-* **Skip the window:** set `getgenv().KETAMINE_KEY = "KTM-..."` before loading. The window only opens if that key is rejected.
-* **Only the key is sent.** Nothing about you or your game is collected.
-* **Your executor needs a `request` function** (`request`, `http_request` or `syn.request`). `HttpGet` alone can't send the key.
-
-| Message | Meaning |
-| :--- | :--- |
-| `That key isn't valid.` | The key is wrong |
-| `That key has expired.` / `has been revoked.` | Ask the owner for a new key |
-| `Too many attempts.` | Too many wrong keys from your connection; wait a minute |
-| `Couldn't reach the server.` | No connection to the server; try again later |
-
-**Discord-locked keys.** If your key is linked to a Discord account, the key window switches to **Verify with Discord** and copies the verification link to your clipboard. Open it, sign in with the Discord account the key is linked to, and the UI loads. A token saved as `ketamine_trust.txt` in your executor's folder skips the check for 24 hours. If someone else has your key, they can't get past this step.
-
 ## Troubleshooting
 
 **The old UI still appears after an update.**
-GitHub and some executors cache downloads for a few minutes. Add a throwaway query to the loader URL so every run gets a fresh copy:
+To request a fresh copy of `source.lua`, include a timestamp in the URL.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua?v=" .. os.time()))()
+local Ketamine = loadstring(game:HttpGet("https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua?v=" .. os.time()))()
 ```
 
 Check what loaded with `print(Ketamine.Version)`. `example.lua` already does both and stops with a clear message if the library is too old.
 
 **`invalid argument #1 to 'pairs' (table expected, got string)` in `CreateWindow`.**
-You passed `Theme = "Name"` to a library older than v3.3. Load through the current loader as shown above.
+You passed `Theme = "Name"` to a library older than v3.3. Use the current version of `source.lua` shown in Quick start.
 
 **Nothing appears and there's no error.**
 Make sure your script calls `Ketamine:CreateWindow(...)`, not only `loadstring`. Then wrap the setup to see any error:
@@ -777,7 +757,7 @@ All widgets also accept `Tooltip`.
 ## Changelog
 
 **v3.9.1**
-* **Key loader:** `loader.lua` loads the library through an auth server that only serves valid access keys.
+* The examples now use the public [`source.lua`](./source.lua) directly.
 * **Attribution:** hidden built-in credit (`Ketamine.Credit`).
 
 **v3.9.0**

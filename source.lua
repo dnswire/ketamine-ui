@@ -4852,7 +4852,7 @@ function SectionMT:AddESPPreview(opts)
 	addPill(tracerSeg)
 
 	--========================================================================--
-	--  3D LocalPlayer Avatar Loader & Chams Manager
+	--  3D LocalPlayer Avatar Preview & Chams Manager
 	--========================================================================--
 
 	local avatarModel = nil
