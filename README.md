@@ -6,7 +6,7 @@
 
 **A two-column settings library for Roblox Luau**
 
-· `v3.9.1` &nbsp; ·
+`v3.9.1` &nbsp;
 
 [Quick start](#quick-start) · [Shortcuts](#shortcuts) · [Widgets](#widgets) · [Themes](#themes-and-appearance) · [Profiles](#saving-settings-flags-and-configs) · [API](#api-reference) · [Troubleshooting](#troubleshooting)
 
