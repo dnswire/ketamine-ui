@@ -246,8 +246,11 @@ NotifySection:AddCheckbox({
 local EspOpts    = VisualsTab:AddSection("ESP Elements", "left")
 local EspPrevSec = VisualsTab:AddSection("Live ESP Preview", "right")
 
+local previewCyan = Color3.fromRGB(94, 234, 212)
 local Preview = EspPrevSec:AddESPPreview({
 	Height = 316,
+	Color = previewCyan,
+	ChamsColor = previewCyan,
 })
 
 EspOpts:AddCheckbox({
@@ -264,7 +267,7 @@ EspOpts:AddCheckbox({
 	Callback = function(v) Preview:Set("Box", v) end,
 }):AddColor({
 	Flag     = "esp.box_color",
-	Default  = Color3.fromRGB(94, 234, 212),
+	Default  = previewCyan,
 	Tooltip  = "Box, skeleton and tracer color",
 	Callback = function(c) Preview:Set("Color", c) end,
 })
@@ -288,7 +291,7 @@ EspOpts:AddCheckbox({
 	Callback = function(v) Preview:Set("Chams", v) end,
 }):AddColor({
 	Flag     = "esp.chams_color",
-	Default  = Color3.fromRGB(94, 234, 212),
+	Default  = previewCyan,
 	Callback = function(c) Preview:Set("ChamsColor", c) end,
 })
 EspOpts:AddCheckbox({
@@ -448,6 +451,7 @@ local PaletteSec = AppearanceTab:AddSection("Accent & Palette", "left")
 PaletteSec:AddColorWheel({
 	Flag     = "ui.accent",
 	Text     = "Primary Accent",
+	SyncAccent = true,
 	Default  = Window.Theme.Accent,
 	Expanded = true,
 	Callback = function(col) Window:SetAccent(col) end,
@@ -495,6 +499,7 @@ GlowSec:AddCheckbox({
 })
 GlowSec:AddCheckbox({
 	Flag        = "glow.sync_accent",
+	EnabledWhen = function(w) return w.CursorGlow.Enabled end,
 	Text        = "Match UI Accent",
 	Description = "Use primary accent color for glow",
 	Default     = true,
@@ -502,12 +507,14 @@ GlowSec:AddCheckbox({
 })
 GlowSec:AddColorWheel({
 	Flag     = "glow.color",
+	EnabledWhen = function(w) return w.CursorGlow.Enabled and not w.CursorGlow.SyncAccent end,
 	Text     = "Custom Glow Color",
 	Default  = Color3.fromRGB(94, 234, 212),
 	Expanded = false,
 	Callback = function(col) Window:SetCursorGlowColor(col) end,
 })
 GlowSec:AddSlider({
+	EnabledWhen = function(w) return w.CursorGlow.Enabled end,
 	Flag     = "glow.size",
 	Text     = "Glow Radius",
 	Min      = 120,
@@ -518,6 +525,7 @@ GlowSec:AddSlider({
 	Callback = function(v) Window:SetCursorGlowSize(v) end,
 })
 GlowSec:AddSlider({
+	EnabledWhen = function(w) return w.CursorGlow.Enabled end,
 	Flag     = "glow.intensity",
 	Text     = "Glow Intensity",
 	Min      = 20,
@@ -528,6 +536,7 @@ GlowSec:AddSlider({
 	Callback = function(v) Window:SetCursorGlowIntensity(v / 100) end,
 })
 GlowSec:AddSlider({
+	EnabledWhen = function(w) return w.CursorGlow.Enabled end,
 	Flag     = "glow.speed",
 	Text     = "Follow Smoothness",
 	Min      = 4,
@@ -548,7 +557,7 @@ GlassSec:AddCheckbox({
 GlassSec:AddCheckbox({
 	Flag        = "ui.liquid_glass",
 	Text        = "Liquid Glass",
-	Description = "Frosted refraction & luminous rims",
+	Description = "Cool tint and a soft inner rim",
 	Default     = false,
 	Callback    = function(state)
 		Window:SetLiquidGlass(state)
@@ -561,7 +570,7 @@ GlassSec:AddCheckbox({
 GlassSec:AddCheckbox({
 	Flag        = "ui.smooth",
 	Text        = "Smooth Interpolation",
-	Description = "60fps lerp & fade transitions",
+	Description = "Animate controls and transitions",
 	Default     = true,
 	Callback    = function(state) Window.SmoothMotion = state end,
 })
@@ -577,7 +586,9 @@ GlassSec:AddSlider({
 })
 GlassSec:AddSlider({
 	Flag     = "ui.opacity",
+	EnabledWhen = function(w) return w.LiquidGlass end,
 	Text     = "Backdrop Opacity",
+	Tooltip  = "Glass strength uses a dark base for readability. At 100% the backdrop is opaque. Solid mode stays opaque.",
 	Min      = 50,
 	Max      = 100,
 	Default  = 100,
@@ -628,6 +639,13 @@ local Crosshair = InfoSec:AddLabel("Crosshair")
 Crosshair:AddColor({ Flag = "extras.xhair_fill", Default = Color3.fromRGB(255, 255, 255) })
 Crosshair:AddColor({ Flag = "extras.xhair_outline", Default = "#F472B6" })
 
+if InfoSec.AddRangeSlider then
+	InfoSec:AddRangeSlider({
+		Text = "Sample range", Flag = "extras.range",
+		Min = 0, Max = 100, Default = {25,75}, Suffix = "%",
+		Tooltip = "Drag either handle or type two numbers separated by a comma.",
+	})
+end
 InfoSec:AddDivider("Progress")
 
 local Download = InfoSec:AddProgressBar({ Text = "Simulated download", Default = 0 })

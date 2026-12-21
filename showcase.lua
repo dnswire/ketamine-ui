@@ -98,7 +98,11 @@ Notes:AddParagraph({ Title = "Collapsible sections", Content = "Click a section'
 -- Visuals
 local EspOpts = Visuals:AddSection("ESP", "left")
 local PreviewSec = Visuals:AddSection("Live preview", "right")
-local Preview = PreviewSec:AddESPPreview({ Height = 316 })
+local Preview = PreviewSec:AddESPPreview({
+	Height = 316,
+	Color = Color3.fromRGB(94, 234, 212),
+	ChamsColor = Color3.fromRGB(167, 139, 250),
+})
 local BoxToggle = EspOpts:AddToggle({ Text = "Bounding box", Default = true, Callback = function(v) Preview:Set("Box", v) end })
 local BoxColor = BoxToggle:AddColor({ Default = Color3.fromRGB(94, 234, 212), Callback = function(c) Preview:Set("Color", c) end })
 local BoxStyle = EspOpts:AddDropdown({ Text = "Box style", Options = { "Corners", "Full" }, Default = "Corners", Callback = function(v) Preview:Set("BoxStyle", v) end })
@@ -131,7 +135,7 @@ local FontPick = Look:AddDropdown({
 	Default = "Builder Sans",
 	Callback = function(name) Window:SetFont(name) end,
 })
-Appearance:AddSection("Accent", "right"):AddColorWheel({ Text = "Accent color", Default = Window.Theme.Accent, Callback = function(c) Window:SetAccent(c) end })
+Appearance:AddSection("Accent", "right"):AddColorWheel({ Text = "Accent color", SyncAccent = true, Default = Window.Theme.Accent, Callback = function(c) Window:SetAccent(c) end })
 
 Window:BuildConfigTab(Configs)
 
