@@ -27,26 +27,19 @@ Build a settings window with searchable tabs, collapsible cards and saved profil
 
 ## Quick start
 
-### 1. Choose how to load the library
+### 1. Load Ketamine UI
 
-**Roblox Studio** · Create a ModuleScript named `Ketamine` in `ReplicatedStorage` and paste in the contents of [source.lua](./source.lua). In a LocalScript under `StarterPlayerScripts`, start with this line.
-
-```lua
-local Ketamine = require(game:GetService("ReplicatedStorage"):WaitForChild("Ketamine"))
-```
-
-**Direct GitHub import** · If your client environment provides both `game:HttpGet` and `loadstring`, use this alternative. The example and showcase use this approach.
+Place this line at the top of your script. Your environment needs both `loadstring` and `game:HttpGet`.
 
 ```lua
-local url = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
-local Ketamine = loadstring(game:HttpGet(url))()
+local Ketamine = loadstring(game:HttpGet("https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"))()
 ```
 
 The URL follows `main`. To keep a reviewed version fixed, replace `main` in the URL with its full commit SHA.
 
 ### 2. Build your first window
 
-Append this block to the same client script. It creates a working glass toggle, an editable opacity slider and a second tab for profiles.
+Paste this block below the loadstring. It creates a working glass toggle, an editable opacity slider and a second tab for profiles.
 
 ```lua
 local Window = Ketamine:CreateWindow({
@@ -631,8 +624,8 @@ If your game manages its own pointer or continuously locks it again, set `MenuCu
 
 | Symptom | What to check |
 | --- | --- |
-| Studio rejects the remote import | Use the [ModuleScript setup](#quick-start) in a client LocalScript. |
-| An older version appears | Check `print(Ketamine.Version)`. Update the ModuleScript or check which commit your URL requests. |
+| The loadstring fails | Check that your environment supports `loadstring` and `game:HttpGet` and can reach [source.lua](https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua). |
+| An older version appears | Check `print(Ketamine.Version)`. Check whether your URL points to `main` or a specific commit. |
 | The window is missing | Call `CreateWindow` and add a tab. If you clicked close, run the setup again. |
 | The menu key does nothing | Click outside text fields and check the key shown at the bottom of the sidebar. |
 | Opacity has no visible effect | Enable Liquid Glass and pass a fraction such as `0.5` to the setter. Passing `50` clamps to fully opaque. |
