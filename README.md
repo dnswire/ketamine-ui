@@ -1,131 +1,152 @@
+<div align="center">
+
+**[Questions or feedback? Message me on Discord ↗](https://discord.com/users/742331658358882384)**
+
 # Ketamine UI
 
-A self-contained UI library for **Roblox Luau**. One `loadstring` gives you a polished, animated window with a sidebar, two-column settings pages, a full set of widgets, notifications, dialogs, themes, saved configs and a live 3D ESP preview.
+**A two-column settings library for Roblox Luau**
 
-```text
-┌────────────┬──────────────────────────────────────────┐
-│  Logo      │  Page title                  Search  – × │
-│            ├────────────────────┬─────────────────────┤
-│  Tab 1     │  Section           │  Section            │
-│  Tab 2     │   toggle  slider   │   dropdown  input   │
-│  Tab 3     │   button  ...      │   keybind   ...     │
-│            │                    │                     │
-│  Toggle  K │                    │                     │
-└────────────┴────────────────────┴─────────────────────┘
-```
+`v3.9.1` &nbsp; · &nbsp; `Single file` &nbsp; · &nbsp; `MIT`
+
+[Quick start](#quick-start) · [Shortcuts](#shortcuts) · [Widgets](#widgets) · [Themes](#themes-and-appearance) · [Profiles](#saving-settings-flags-and-configs) · [API](#api-reference) · [Troubleshooting](#troubleshooting)
+
+</div>
 
 ---
 
-## Contents
+Build a settings window with searchable tabs, collapsible cards and saved profiles. Start with the dark indigo theme or turn on Liquid Glass. Each column scrolls independently, so a preview can stay in view beside a long list of controls.
 
-1. [Quick start](#quick-start)
-2. [How it fits together](#how-it-fits-together)
-3. [Creating the window](#creating-the-window)
-4. [Tabs and sections](#tabs-and-sections)
-5. [Widgets](#widgets)
-6. [Notifications, dialogs and tooltips](#notifications-dialogs-and-tooltips)
-7. [Themes and appearance](#themes-and-appearance)
-   * [Fonts](#fonts)
-8. [Saving settings (flags and configs)](#saving-settings-flags-and-configs)
-9. [3D ESP preview](#3d-esp-preview)
-10. [Mobile and small screens](#mobile-and-small-screens)
-11. [Troubleshooting](#troubleshooting)
-12. [API reference](#api-reference)
-13. [Changelog](#changelog)
+| Start here | What you get |
+| --- | --- |
+| [**source.lua**](./source.lua) | The complete library in one file |
+| [**example.lua**](./example.lua) | Six tabs covering General, Visuals, Movement, Appearance, Extras and Configs |
+| [**showcase.lua**](./showcase.lua) | A self-running tour for recording. Set `PACE` to adjust timing and `LOOP` to repeat. |
 
----
+> [!NOTE]
+> The quick start below changes only the interface. The full example also changes the local character’s movement settings and reapplies them after respawn.
 
 ## Quick start
 
-Load [`source.lua`](./source.lua) directly from GitHub and create a window.
+### 1. Choose how to load the library
+
+**Roblox Studio** · Create a ModuleScript named `Ketamine` in `ReplicatedStorage` and paste in the contents of [source.lua](./source.lua). In a LocalScript under `StarterPlayerScripts`, start with this line.
 
 ```lua
-local Ketamine = loadstring(game:HttpGet(
-	"https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
-))()
-
-local Window = Ketamine:CreateWindow({ Title = "My Script" })
-
-local Main = Window:AddTab("Main", "sliders")
-local Section = Main:AddSection("Player", "left")
-
-Section:AddToggle({
-	Text     = "Infinite Jump",
-	Default  = false,
-	Callback = function(on)
-		print("Infinite jump:", on)
-	end,
-})
-
-Section:AddSlider({
-	Text     = "WalkSpeed",
-	Min      = 16,
-	Max      = 100,
-	Default  = 16,
-	Callback = function(value)
-		local humanoid = game.Players.LocalPlayer.Character
-			and game.Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid then humanoid.WalkSpeed = value end
-	end,
-})
-
-Window:Notify({ Title = "Loaded", Message = "Press K to hide or show the menu.", Type = "success" })
+local Ketamine = require(game:GetService("ReplicatedStorage"):WaitForChild("Ketamine"))
 ```
 
-You'll see a short splash, then the window. Press **K** to hide and show it. Drag it by the top bar or the logo.
-
-For a script that uses every feature, see [`example.lua`](./example.lua). To record a preview video, run [`showcase.lua`](./showcase.lua): it builds a demo window and plays an ~95-second tour of the animations by itself (set `PACE` to slow it down, `LOOP` to repeat).
-
----
-
-## How it fits together
-
-The library is built from four layers:
-
-| Layer | What it is | Created with |
-| :--- | :--- | :--- |
-| **Window** | The whole UI, with its sidebar and top bar | `Ketamine:CreateWindow(options)` |
-| **Tab** | A page, listed in the sidebar | `Window:AddTab(name, icon)` |
-| **Section** | A card on a page, in the left or right column | `Tab:AddSection(title, "left" or "right")` |
-| **Widget** | A control inside a section (toggle, slider, ...) | `Section:AddToggle({...})` and friends |
-
-Every widget is created from a table of options and returns an object you can keep:
+**Direct GitHub import** · If your client environment provides both `game:HttpGet` and `loadstring`, use this alternative. The example and showcase use this approach.
 
 ```lua
-local Speed = Section:AddSlider({ Text = "Speed", Min = 1, Max = 10, Default = 5 })
-
-print(Speed:Get())  -- 5
-Speed:Set(8)        -- moves the slider and runs its Callback
+local url = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
+local Ketamine = loadstring(game:HttpGet(url))()
 ```
 
-Three options work on almost every widget:
+The URL follows `main`. To keep a reviewed version fixed, replace `main` in the URL with its full commit SHA.
 
-* **`Callback`** runs when the user changes the value. It receives the new value.
-* **`Flag = "some.unique.name"`** registers the widget for [saving and loading](#saving-settings-flags-and-configs).
-* **`Tooltip = "text"`** adds a small info icon after the widget's label; hovering the icon shows the hint. Use it only where a setting needs explaining.
+### 2. Build your first window
 
----
-
-## Creating the window
+Append this block to the same client script. It creates a working glass toggle, an editable opacity slider and a second tab for profiles.
 
 ```lua
 local Window = Ketamine:CreateWindow({
-	Title        = "Ketamine",
-	ToggleKey    = Enum.KeyCode.K,
-	Theme        = "Obsidian",
-	Watermark    = true,
-	ConfigFolder = "MyScriptConfigs",
+    Title = "My interface",
+    LiquidGlass = true,
+    Watermark = true,
 })
+Window:SetBackdropOpacity(0.50)
+
+local Main = Window:AddTab("Appearance", "palette")
+local Section = Main:AddSection("Material", "left")
+local Actions = Main:AddSection("Preview", "right")
+
+Section:AddToggle({
+    Text = "Liquid Glass",
+    Flag = "ui.glass",
+    Default = true,
+    Callback = function(on)
+        Window:SetLiquidGlass(on)
+    end,
+})
+
+Section:AddSlider({
+    Text = "Backdrop opacity",
+    Flag = "ui.opacity",
+    Min = 50, Max = 100, Step = 2, Default = 50, Suffix = "%",
+    EnabledWhen = function(w) return w.LiquidGlass end,
+    Callback = function(percent)
+        Window:SetBackdropOpacity(percent / 100)
+    end,
+})
+
+Actions:AddButton({
+    Text = "Show notification",
+    Variant = "primary",
+    Callback = function()
+        Window:Notify({ Title = "Preview", Message = "The interface is ready." })
+    end,
+})
+
+Window:BuildConfigTab(Window:AddTab("Configs", "folder"))
 ```
 
-Every option is optional:
+### 3. Try it
+
+Click **50%**, type `80` and press <kbd>Enter</kbd>. Turn **Liquid Glass** off and back on. The slider dims in solid mode and keeps the value you entered. Choose **Show notification** to see the same material on a floating card.
+
+## Shortcuts
+
+| Action | Windows | macOS |
+| --- | --- | --- |
+| Hide or show the window | <kbd>K</kbd> | <kbd>K</kbd> |
+| Search from an open window | <kbd>Ctrl</kbd> + <kbd>K</kbd> | <kbd>⌘</kbd> + <kbd>K</kbd> |
+| Move through results | <kbd>↑</kbd> / <kbd>↓</kbd> | <kbd>↑</kbd> / <kbd>↓</kbd> |
+| Jump to the selected control | <kbd>Enter</kbd> | <kbd>Return</kbd> |
+| Undo a value change | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | <kbd>⌘</kbd> + <kbd>Z</kbd> |
+| Redo a value change | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> | <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> |
+| Dismiss the menu or finish widget editing | <kbd>Esc</kbd> | <kbd>Esc</kbd> |
+
+Search matches tab names, section titles and settings. Selecting a result opens its tab, expands a folded section and scrolls to the control. While typing, the text field handles normal editing shortcuts.
+
+### Quick actions
+
+Open **•••** beside Search to find these tools.
+
+| Tool | How to use it |
+| --- | --- |
+| **Favorites** | Right-click a control and choose **Pin to favorites**. Use the same menu to unpin it or reset an editable value. |
+| **Notifications** | Reopen one of the last 30 messages to read the full text. |
+| **Undo / Redo** | Revisit up to 60 value edits. A continuous drag counts as one edit. Importing a profile clears history. |
+| **Theme presets** | Switch palettes without rebuilding the window. |
+| **Compact spacing** | Fit more controls in a card while keeping text the same size. |
+| **Edit widgets** | Drag the watermark or keybind list to move it. Drag the lower-right corner to resize. Move near an edge to snap. |
+| **Reset widget positions** | Restore both floating widgets to their original size and position. |
+
+Right-click a toggle to assign a shortcut while the menu is open. A conflict warning identifies an existing binding. Right-click a color picker or swatch to copy its hex value, save a color or reuse a recent one. Each list holds up to 12 colors.
+
+> [!TIP]
+> The minus button hides the window. The close button destroys it. Use <kbd>K</kbd> to reopen a hidden window, or run the setup again after closing it.
+
+## How it fits together
+
+`Window` → `Tab` → `Section` → `Control`
+
+The snippets below use the names from the quick start. Keep the object returned by a constructor when you need to update it later. Use a unique `Flag` for values that belong in profiles.
+
+## Creating the window
+
+Pass options to `Ketamine:CreateWindow({ ... })`. Creating another window in the same shared environment closes the previous one.
+
+<details>
+<summary><strong>Window options and defaults</strong></summary>
 
 | Option | Default | What it does |
 | :--- | :--- | :--- |
 | `Title` | `"Ketamine"` | Name shown in the sidebar and watermark |
+| `Subtitle` | `""` | Optional text below the sidebar title |
 | `Width`, `Height` | `780`, `540` | Window size in pixels |
 | `ToggleKey` | `Enum.KeyCode.K` | Key that hides and shows the window (ignored while typing in a text box) |
-| `Theme` | `"Obsidian"` | `"Obsidian"`, `"Midnight"`, `"Graphite"`, or a table of colors (see [Themes](#themes-and-appearance)) |
+| `Theme` | `"Obsidian"` | A [built-in theme](#built-in-themes) or a table of overrides |
 | `Accent` | indigo `#9197FF` in the default theme | A `Color3` to override only the accent color |
 | `Font` | `"Builder Sans"` | Interface font (see [Fonts](#fonts)) |
 | `MonoFont` | `"Roboto Mono"` | Code font for numbers, keybinds and the watermark |
@@ -138,282 +159,230 @@ Every option is optional:
 | `Watermark` | off | `true` or a text string: a top-right pill with title, FPS and time |
 | `AutoScale` | `true` | Shrinks the window to fit small screens |
 | `MenuCursor` | `true` | Release a locked mouse while the menu is visible. Draw a small high-contrast pointer when the native icon is hidden. |
-| `MobileButton` | automatic | Floating open/close button; on by default for touch-only devices |
+| `MobileButton` | automatic | Floating open/close button, enabled by default for touch-only devices |
 | `AutoLoad` | none | Name of a saved config to apply on start |
 | `ConfigFolder` | `"KetamineConfigs"` | Folder for saved configs |
 | `SkipLoading` | `false` | Skip the splash screen |
 | `KeybindList` | `false` | On-screen list of keybinds that have a `Mode` |
 | `Resizable` | `true` | Drag the bottom-right corner to resize (minimum 640×420) |
 
-Running a script again automatically closes the previous window, so you never end up with two.
+</details>
 
 ---
 
 ## Tabs and sections
 
 ```lua
-local Combat  = Window:AddTab("Combat", "zap")
-local Visuals = Window:AddTab("Visuals", "eye")
-
-local Aim   = Combat:AddSection("Aim", "left")
-local Extra = Combat:AddSection("Extra", "right", {
-	Collapsible = true,   -- click the header to fold it
-	Collapsed   = false,  -- start open or closed
-	Tooltip     = "Rarely used settings",
+local Advanced = Main:AddSection("Advanced", "right", {
+    Collapsible = true,
+    Collapsed = true,
+    Tooltip = "Additional display settings",
 })
+
+Advanced:SetCollapsed(false)
+Window:SelectTab("Appearance")  -- also accepts a 1-based index
 ```
 
-* **Tab icons:** built-in [Tabler](https://molto.pages.dev/icons/#tabler) icons: `adjustments-horizontal` (or `sliders`), `eye`, `bolt` (or `zap`), `palette`, `folder`, `search`, `terminal-2` (or `terminal`), `settings`, `code`, `keyboard`, `typography`, `sparkles`. You can also pass any `"rbxassetid://..."` image.
-* **Columns:** sections stack top to bottom in their column. Use `"left"` and `"right"` to balance the page.
-* **Switching tabs from code:** `Window:SelectTab("Visuals")` or `Window:SelectTab(2)`.
-* **Folding from code:** `Section:SetCollapsed(true)` / `Section:IsCollapsed()` (collapsible sections only).
-* Click Search or press **Ctrl/⌘ K** while the menu is open. Search matches tab names, sections and controls. Use the arrow keys and Enter to jump to a result, or Escape to dismiss the list.
-* Open **•••** for Favorites, the last 30 notifications, Undo, Redo, live theme presets, compact spacing and widget editing.
-* Right-click a control to pin it. Editable values support reset. Toggle shortcuts work while the window is open. The color menu offers hex copying, 12 saved colors and 12 recent colors.
-* In Edit widgets mode, drag the watermark or keybind list to reposition it. Drag the lower right to resize. Move near a screen edge to snap. Press Escape or choose Finish editing widgets when done.
-* Ctrl/⌘ Z and Ctrl/⌘ Shift Z undo and redo value changes while no text field is focused. The history holds 60 edits per window and clears on import. Restoring a value runs its normal callback. History cannot reverse external effects of callbacks.
+Cards stack in creation order within each column. Use `"left"` and `"right"` to choose the column. Check a collapsible section with `Advanced:IsCollapsed()`.
+
+**Tab icons** include `sliders`, `eye`, `zap`, `palette`, `folder`, `search`, `terminal`, `settings`, `code`, `keyboard`, `typography` and `sparkles`. You can also pass a Roblox asset URI.
 
 ### Shared control methods
 
-Use `:SetVisible(bool)`, `:SetDisabled(bool)`, `:SetTooltip(text)` and `:Destroy()` on controls. `:Reset()` restores the initial value on editable controls. Pass `History = false` to exclude a field from undo. Use `EnabledWhen = function(window) return window:GetFlag("feature.enabled") == true end` for dependent settings. Disabled inputs retain their values. Assign unique flags for stable Favorites across label changes.
+| Method | Effect |
+| --- | --- |
+| `control:SetVisible(false)` | Hide the row and remove it from search results. |
+| `control:SetDisabled(true)` | Keep the value visible and block interaction. |
+| `control:SetTooltip("Hint")` | Change the hover hint. An empty string clears it. |
+| `control:Reset()` | Restore an editable control’s initial value. |
+| `control:Destroy()` | Remove the control, its flag, event connections and attached swatches. |
 
-`Window:SetCompact(true)` reduces row gaps and card insets. `Window:Undo()` and `Window:Redo()` return false if no edit is available.
+Use `EnabledWhen = function(w) return w:GetFlag("ui.glass") == true end` for a dependent control. Register the controlling flag first. Set `History = false` to exclude a field from undo. Restoring a value calls its callback again, so any external side effects need their own handling.
 
 ---
 
 ## Widgets
 
+Use the [constructor reference](#section) to look up a method or open a recipe below. Each recipe adds controls to `Section` from the quick start.
+
+<details>
+<summary><strong>Toggles, sliders and ranges</strong> · dependent values and numeric entry</summary>
+
 ### Toggle
 
-An on/off switch. `AddCheckbox` is the same thing.
-
 ```lua
-local Enabled = Section:AddToggle({
-	Text        = "Enable ESP",
-	Description = "Optional second line of text",
-	Default     = true,
-	Flag        = "esp.enabled",
-	Callback    = function(on) end,
+local Glow = Section:AddToggle({
+    Text = "Cursor glow",
+    Flag = "glow.enabled",
+    Default = true,
+    Callback = function(on) Window:SetCursorGlow(on) end,
 })
 ```
 
-Returns `:Get()` → `boolean` and `:Set(boolean)`.
+`AddCheckbox` is an alias. Use `Glow:Get()` to read the boolean or `Glow:Set(false)` to switch it off.
 
 ### Slider
 
 ```lua
-local Fov = Section:AddSlider({
-	Text     = "Field of View",
-	Min      = 30,
-	Max      = 120,
-	Default  = 90,
-	Step     = 1,      -- use 0.1, 0.25, ... for decimals
-	Suffix   = "°",    -- shown after the number
-	Flag     = "aim.fov",
-	Callback = function(value) end,
+Section:AddSlider({
+    Text = "Glow diameter",
+    Flag = "glow.size",
+    Min = 80, Max = 420, Step = 10, Default = 220, Suffix = " px",
+    EnabledWhen = function() return Glow:Get() end,
+    Callback = function(px) Window:SetCursorGlowSize(px) end,
 })
 ```
 
-Click the number to type a value without its suffix. Press Enter or click away to commit. Values clamp to the slider limits and snap to `Step`. Invalid input restores the previous value. The thumb and fill move together. Returns `:Get()` → `number` and `:Set(number)`.
+Drag the thumb or click the readout and type a number without its suffix. Press Enter or click away to apply. The value snaps to `Step` and stays within the limits. Invalid text restores the previous value.
 
-#### Range slider
+### Range slider
 
 ```lua
-local range = Section:AddRangeSlider({
-    Text = "Sample range", Min = 0, Max = 100, Step = 1,
-    Default = {25, 75}, Flag = "sample.range",
+local Range = Section:AddRangeSlider({
+    Text = "Sample range", Flag = "sample.range",
+    Min = 0, Max = 100, Step = 1, Default = {25, 75},
+    Callback = function(pair) print(pair[1], pair[2]) end,
 })
-range:Set({30, 90})
+Range:Set({30, 90})
 ```
 
-Drag the nearest handle or click the readout and type two numbers separated by a comma. `:Get()` and the callback receive an ordered pair in a table. Both numbers clamp and snap independently.
+Drag either handle or enter `30, 90`. The callback and `Range:Get()` return an ordered pair in a table.
 
-### Button
+</details>
 
-```lua
-local Btn = Section:AddButton({
-	Text     = "Teleport",
-	Variant  = "primary",  -- "primary" (filled), "secondary" (default) or "danger"
-	Callback = function() end,
-})
-```
-
-Returns `:SetText(text)` and `:Fire()`, which runs the callback from code.
+<details>
+<summary><strong>Buttons, text fields and choices</strong> · single and multiple selection</summary>
 
 ### Text input
 
 ```lua
 local Name = Section:AddTextbox({
-	Text        = "Target name",
-	Placeholder = "Type a username...",
-	Default     = "",
-	Numeric     = false,   -- true only accepts numbers
-	Flag        = "target.name",
-	Callback    = function(text) end,  -- runs when the box loses focus with a new value
+    Text = "Display name", Placeholder = "Enter a name",
+    Flag = "display.name", Default = "Guest",
 })
 ```
 
-Returns `:Get()` → `string` and `:Set(string)`.
+The value is a string, even with `Numeric = true`. A changed field commits when it loses focus.
+
+### Button
+
+```lua
+Section:AddButton({
+    Text = "Greet", Variant = "primary",
+    Callback = function() Window:Notify({ Title = "Hello, " .. Name:Get() }) end,
+})
+```
+
+Use `primary`, `secondary` or `danger`. The default is `secondary`.
 
 ### Dropdown
 
 ```lua
-local Mode = Section:AddDropdown({
-	Text     = "Mode",
-	Options  = { "Legit", "Rage", "Off" },
-	Default  = "Legit",
-	Flag     = "aim.mode",
-	Callback = function(choice) end,
-})
-
-local Targets = Section:AddDropdown({
-	Text     = "Targets",
-	Options  = { "Players", "NPCs", "Visible Only" },
-	Multi    = true,                          -- pick several
-	Default  = { "Players", "Visible Only" },
-	Callback = function(list) print(table.concat(list, ", ")) end,
+local Channels = Section:AddDropdown({
+    Text = "Channels", Options = {"News", "Tips", "Updates"},
+    Multi = true, Default = {"Tips"}, Flag = "display.channels",
+    Callback = function(list) print(table.concat(list, ", ")) end,
 })
 ```
 
-Lists with more than 8 options get a search box automatically (force it with `Searchable = true` or turn it off with `Searchable = false`); `:SetSearch(text)` fills it from code.
-
-Single dropdowns return a string; multi dropdowns return a list. Use `:SetOptions(newList)` to change the choices later, and `:SetOpen(true / false)` to open or close the list from code.
+A single choice returns a string. Multiple selection returns a list. Search appears above eight options. Set `Searchable` explicitly to override that threshold.
 
 ### Segmented control
 
-A row of choices with a sliding highlight. It works like a single dropdown, but every option is visible at once.
-
 ```lua
-local Speed = Section:AddSegmented({
-	Text     = "Speed",
-	Options  = { "Slow", "Normal", "Fast" },
-	Default  = "Normal",
-	Flag     = "move.preset",
-	Callback = function(choice) end,
+Section:AddSegmented({
+    Text = "Spacing", Options = {"Regular", "Compact"}, Default = "Regular",
+    Callback = function(mode) Window:SetCompact(mode == "Compact") end,
 })
 ```
+
+</details>
+
+<details>
+<summary><strong>Keybinds</strong> · rebinding, hold and toggle behavior</summary>
 
 ### Keybind
 
-Lets the user pick a key. Click the key box, then press a key. `Esc` or clicking elsewhere cancels.
-
 ```lua
-local FlyKey = Section:AddKeybind({
-	Text     = "Fly key",
-	Default  = Enum.KeyCode.F,
-	Flag     = "keys.fly",
-	Callback = function(keyCode) print("Rebound to", keyCode.Name) end,
+Section:AddKeybind({
+    Text = "Show details", Flag = "keys.details",
+    Default = Enum.KeyCode.F, Mode = "Hold",
+    Callback = function(key) print("Bound to", key.Name) end,
+    Pressed = function(active) print("Active", active) end,
 })
+Window:SetKeybindList(true)
 ```
 
-The callback runs when the **binding changes**, not when the key is pressed. To act on the key, read the current binding:
+`Callback` receives a new binding when the user reassigns it. `Pressed` receives the active state. Click the key chip to rebind or press Escape to cancel.
 
-```lua
-game:GetService("UserInputService").InputBegan:Connect(function(input, typing)
-	if not typing and input.KeyCode == FlyKey:Get() then
-		-- toggle flying
-	end
-end)
-```
+### Keybind modes
 
-To let users rebind the menu key itself, call `Window:SetToggleKey(keyCode)` from the callback.
+| Mode | Behavior |
+| --- | --- |
+| `Toggle` | Each press flips the state. |
+| `Hold` | Active until release. |
+| `Always` | Stays active. |
+| Omitted | Stores a binding without handling presses. Use this with `Window:SetToggleKey(key)` to rebind the menu. |
 
-#### Keybind modes
+The floating keybind list shows controls with a mode. Hide it with `Window:SetKeybindList(false)`.
 
-Give a keybind a `Mode` and it does something when pressed, with no extra input code:
+</details>
 
-```lua
-local Fly = Section:AddKeybind({
-	Text    = "Fly",
-	Default = Enum.KeyCode.F,
-	Mode    = "Toggle",                -- "Toggle", "Hold" or "Always"
-	Pressed = function(on) print("Fly:", on) end,
-})
-
-print(Fly:GetState())   -- true while active
-Fly:SetState(false)     -- change it from code
-```
-
-* **Toggle:** each press flips it on or off.
-* **Hold:** on while the key is held.
-* **Always:** always on.
-
-Keys are ignored while typing in a text box. Turn on `KeybindList = true` in `CreateWindow` (or call `Window:SetKeybindList(true)`) for an on-screen list of these binds that lights up the active ones.
+<details>
+<summary><strong>Color pickers and inline swatches</strong> · accent sync and independent colors</summary>
 
 ### Color picker
 
 ```lua
-local EspColor = Section:AddColorWheel({   -- AddColorPicker is the same
-	Text     = "ESP color",
-	Default  = Color3.fromRGB(94, 234, 212),  -- or a hex string like "#5EEAD4"
-	Expanded = false,                          -- start folded
-	Flag     = "esp.color",
-	Callback = function(color, hex) end,
+local Accent = Section:AddColorWheel({
+    Text = "Primary accent", Flag = "ui.accent",
+    Default = Window.Theme.Accent, Expanded = true, SyncAccent = true,
+    Callback = function(color) Window:SetAccent(color) end,
 })
 ```
 
-Returns `:Get()` → `Color3`, `:GetHex()` → `"#RRGGBB"` and `:Set(color or hex)`.
-
-For the theme picker, use `SyncAccent = true` with a callback that calls `Window:SetAccent(color)`. Changes from the window update that picker's hex, RGB readout and preset selection without firing its callback again. Other pickers stay independent.
+`AddColorPicker` is an alias. `SyncAccent` updates the hex value, RGB readout and selected preset when the accent changes elsewhere. It avoids calling the picker callback a second time.
 
 ### Color swatches
 
-Add a small color square to a toggle or label row with `:AddColor`. Clicking the square opens a compact color picker. Picking a preset, pressing Enter in the hex box, or clicking anywhere else folds it back into the square.
-
 ```lua
-local Fov = Section:AddToggle({ Text = "FOV Circle", Flag = "aim.fov_circle" })
-
-local FovColor = Fov:AddColor({
-	Default  = Color3.fromRGB(255, 255, 255),  -- or "#FFFFFF"
-	Flag     = "aim.fov_color",
-	Callback = function(color, hex) print("FOV color:", hex) end,
-})
-
--- Several colors on one row, e.g. fill and outline
-local Ammo = Section:AddLabel("Ammo")
-Ammo:AddColor({ Default = "#FBBF24" })
-Ammo:AddColor({ Default = "#F43F5E" })
+local Badge = Section:AddLabel("Badge")
+local Fill = Badge:AddColor({ Default = "#5EEAD4", Flag = "badge.fill" })
+Badge:AddColor({ Default = "#FFFFFF", Flag = "badge.outline" })
+print(Fill:GetHex())
 ```
 
-Each swatch returns `:Get()` → `Color3`, `:GetHex()`, `:Set(color or hex)`, and `:Open()` / `:Close()` to show or hide its picker from code. With a `Flag`, it's saved in configs like any other setting. The picker has a saturation/brightness square, a hue bar, a hex box and eight quick presets.
+Attach one or more swatches to a toggle or label. Each accepts a hex string or `Color3`. Use `:Open()` and `:Close()` to control the popup.
+
+</details>
+
+<details>
+<summary><strong>Labels, paragraphs, dividers and progress bars</strong></summary>
 
 ### Label and paragraph
 
 ```lua
-local Status = Section:AddLabel("Status: idle")
-Status:Set("Status: running")
-
-Section:AddLabel({ Text = "<b>Bold</b> and <font color=\"#5EEAD4\">color</font>", RichText = true })
-
-Section:AddParagraph({
-	Title   = "How it works",
-	Content = "Longer text wraps onto as many lines as it needs.",
-})
+local Status = Section:AddLabel("Preparing assets")
+Section:AddParagraph({ Title = "Progress", Content = "Long descriptions wrap automatically." })
+Status:Set("Ready")
 ```
 
 ### Divider
 
 ```lua
-Section:AddDivider()              -- a plain line
-Section:AddDivider("Advanced")    -- a line with a caption
+Section:AddDivider("Advanced")  -- omit the caption for a plain line
 ```
 
 ### Progress bar
 
 ```lua
-local Loading = Section:AddProgressBar({
-	Text    = "Loading assets",
-	Min     = 0,
-	Max     = 100,
-	Default = 0,
-	Suffix  = "%",       -- or " MB", " items", ...
-	-- Color = Color3.fromRGB(251, 191, 36),
+local Progress = Section:AddProgressBar({
+    Text = "Loading assets", Min = 0, Max = 100, Default = 0, Suffix = "%",
 })
-
-Loading:Set(65)  -- the fill eases to the new value
+Progress:Set(65)
 ```
 
----
+</details>
 
 ## Notifications, dialogs and tooltips
 
@@ -428,19 +397,19 @@ Window:Notify({
 })
 ```
 
-Notifications slide in at the bottom-right and stack up to four at a time. Hovering pauses the timer, and clicking dismisses. `Notify` returns a handle, so you can close one yourself:
+Up to four notifications stack at the bottom right. Hover to pause, click to dismiss or use the returned handle.
 
 ```lua
 local Pinned = Window:Notify({ Title = "Working...", Duration = 3600 })
 -- later
-Pinned.Dismiss()
+if Pinned then Pinned.Dismiss() end
 ```
 
 Set `Window.Silent = true` to mute all notifications. Pass `Force = true` to show one anyway.
 
 ### Dialogs
 
-A pop-up that dims the screen and waits for a choice:
+Use a dialog for a decision that needs confirmation.
 
 ```lua
 Window:Dialog({
@@ -459,7 +428,7 @@ Button variants are `"primary"`, `"secondary"` and `"danger"`. By default the la
 
 ### Tooltips
 
-Add `Tooltip = "..."` to any widget or to `AddSection`'s options. An info icon appears right after the label, and the hint fades in when the user hovers it. Widgets without a label, like buttons, show the hint when hovering the widget itself. Keep tooltips for settings that need explaining; most don't.
+Add `Tooltip = "..."` to any widget or to `AddSection`'s options. An info icon appears right after the label, and the hint fades in when the user hovers it. Widgets without a label, like buttons, show the hint when hovering the widget itself. Keep hints short.
 
 ---
 
@@ -467,14 +436,22 @@ Add `Tooltip = "..."` to any widget or to `AddSection`'s options. An info icon a
 
 ### Built-in themes
 
-```lua
-Ketamine:CreateWindow({ Theme = "Midnight" })   -- "Obsidian" (default), "Midnight", "Graphite"
-Ketamine:CreateWindow({ Accent = Color3.fromRGB(167, 139, 250) })  -- only change the accent
-```
+Open **••• → Theme presets** to switch while the window is open.
+
+| Preset | Quick menu accent | Appearance |
+| --- | --- | --- |
+| Indigo | `#9197FF` | Cool indigo on dark neutral surfaces |
+| Obsidian | `#EEEEF2` | Platinum controls on the same dark base |
+| Arctic | `#85DCFF` | Ice blue with a cool glass tint |
+| Rose | `#FF8FB1` | Pink with a warmer glass tint |
+| Midnight | `#60A5FA` | Blue on navy surfaces |
+| Graphite | `#FBBF24` | Amber on charcoal surfaces |
+
+At construction, the default Obsidian base uses indigo. For the platinum look at startup, pass `Accent = Color3.fromRGB(238, 238, 242)`. Use `Theme = "Midnight"` to select a named theme.
 
 ### Custom themes
 
-Pass a table with only the colors you want to change:
+Pass only the colors you want to override.
 
 ```lua
 Ketamine:CreateWindow({
@@ -486,58 +463,38 @@ Ketamine:CreateWindow({
 })
 ```
 
-You can also register it once and refer to it by name:
+You can also register a custom theme by name.
 
 ```lua
-Ketamine.Themes.Rose = { Accent = Color3.fromRGB(244, 114, 182) }
-Ketamine:CreateWindow({ Theme = "Rose" })
+Ketamine.Themes.Orchid = { Accent = Color3.fromRGB(244, 114, 182) }
+Ketamine:CreateWindow({ Theme = "Orchid" })
 ```
 
-**Theme keys:**
-* **Surfaces:** `Shell`, `Sidebar`, `Card`, `Input`, `Elevated`, `Hover`, `NavActive`
-* **Borders:** `BorderSubtle`, `BorderDefault`, `NavBorder`
-* **Accent and status:** `Accent`, `AccentDeep`, `Success`, `Warning`, `Danger`, `DangerText`, `DangerBg`, `DangerBorder`
-* **Text:** `TextPrimary`, `TextSecondary`, `TextMuted`
-* **Fonts:** `FontRegular`, `FontMedium`, `FontSemiBold`, `FontMono`
-* **Animation:** `AnimSpeed`
+<details>
+<summary><strong>Theme keys</strong></summary>
 
-The quick menu switches surface colors and accent presets live. Indigo, Obsidian, Arctic, Rose, Midnight and Graphite are available. The Obsidian quick preset uses a platinum accent. Creating a window without an explicit accent keeps the indigo default. Custom theme tables still apply at construction.
+| Group | Keys |
+| --- | --- |
+| Surfaces | `Shell`, `Sidebar`, `Card`, `Input`, `Elevated`, `Hover`, `NavActive` |
+| Borders | `BorderSubtle`, `BorderDefault`, `NavBorder` |
+| Material | `GlassTint`, `GlassLight`, `GlassRim`, `GlassTransparency`, `CardTransparency`, `WidgetTransparency`, `Shadow` |
+| Color | `Accent`, `AccentDeep`, `Success`, `Warning`, `Danger`, `DangerText`, `DangerBg`, `DangerBorder` |
+| Text | `TextPrimary`, `TextSecondary`, `TextMuted` |
+| Fonts | `FontRegular`, `FontMedium`, `FontSemiBold`, `FontMono` |
+| Animation | `AnimSpeed` |
+
+</details>
 
 ### Fonts
 
-Ketamine uses two fonts: an **interface font** for labels and buttons, and a **code font** (monospace) for numbers, keybinds and the watermark. Set them when creating the window, or change them live:
+Labels use Builder Sans by default. Numbers, keybinds and the watermark use Roboto Mono. Pass `Font` and `MonoFont` when creating a window or switch them live.
 
 ```lua
-local Window = Ketamine:CreateWindow({
-	Font     = "Ubuntu",       -- interface font
-	MonoFont = "Inconsolata",  -- code font
-})
-
-Window:SetFont("Gotham")           -- every label switches immediately
-Window:SetMonoFont("Roboto Mono")
+Window:SetFont("Ubuntu")
+Window:SetMonoFont("Inconsolata")
 ```
 
-**Built-in presets** (always available):
-* **Interface:** `Builder Sans` (default), `Gotham`, `Source Sans`, `Roboto`, `Ubuntu`, `Nunito`, `Arimo`, `Titillium Web`, `Josefin Sans`, `Jura`, `Michroma`
-* **Code:** `Roboto Mono` (default), `Inconsolata`
-
-You can also pass any `Enum.Font` (`Enum.Font.Code`), a `Font` object (`Font.new(...)`), or a font asset ID.
-
-#### Coding fonts like JetBrains Mono or Fira Code
-
-Roblox can only draw fonts that Roblox hosts: its built-in fonts, plus fonts in the [Creator Store font library](https://create.roblox.com/store/fonts). It can't load a `.ttf` file from the internet. If a font you want is in the Creator Store:
-
-1. Open its page on create.roblox.com. The long number in the address bar is its asset ID.
-2. Use that number directly, or register a friendly name once:
-
-```lua
-Ketamine.Fonts["JetBrains Mono"] = 1234567890  -- replace with the real asset ID
-
-local Window = Ketamine:CreateWindow({ MonoFont = "JetBrains Mono" })
--- or later: Window:SetMonoFont("JetBrains Mono")
-```
-
-`SetFont` and `SetMonoFont` return `false` and leave the font unchanged if they don't recognize the name. If an asset ID doesn't point to a font, Roblox shows its fallback font instead.
+Both setters accept a preset name, `Enum.Font`, a `Font` object or a Roblox font asset ID. Register a [Creator Store font](https://create.roblox.com/store/fonts) by assigning its numeric asset ID to `Ketamine.Fonts["My Font"]`. Unrecognized names return `false`.
 
 ### Changing the look while running
 
@@ -564,55 +521,56 @@ Notifications, the watermark, keybind list, dialogs, tooltips and the floating c
 
 The ScreenGui simulates dark glass with a cool gradient, a soft shadow and a thin directional rim. The rim and top highlight respond to pointer movement when motion is enabled. There is no scene sampling, optical refraction or global blur.
 
-The opacity control adjusts a dark base. With the default theme, shell transparency is `0.25 × (1 − setting) / 0.60` for settings clamped to 0.40–1.00. At 50%, 76% and 100% the shell is about 79%, 90% and 100% opaque respectively. The header shares the shell and the sidebar stays opaque. At 50%, cards are about 93% opaque over the shell, so about 1.4% of the scene reaches their backgrounds. Fields, switches, buttons and tracks use the same setting with lighter shading and smaller changes in transparency. Solid mode keeps the saved setting for the next time glass is enabled.
+The setter takes a fraction between `0.4` and `1`. The example stores percentages from 50 to 100 and divides by 100 before calling it. Solid mode preserves the setting for next time.
 
-The example still stores `ui.opacity` as a percentage from 50 to 100 and divides it by 100 when calling the setter. Existing profiles need no conversion. Reduced motion disables decorative movement, including cursor glow and automatic preview rotation, while retaining the user's animation preference.
+| Example readout | Setter argument | Default shell opacity |
+| --- | --- | --- |
+| 50% | `0.50` | ~79% |
+| 76% | `0.76` | 90% |
+| 100% | `1.00` | 100% |
+
+The dark base keeps labels legible over busy scenes. The underlying formula is `shell transparency = 0.25 × (1 − setting) / 0.60`. Cards use 32% of that transparency over the shell. The sidebar stays opaque.
+
+Reduced motion disables decorative movement, including cursor glow and automatic preview rotation, while preserving the animation preference.
 
 ---
 
 ## Saving settings (flags and configs)
 
-Give a widget a `Flag` and its value becomes part of the saved config:
+Give each saved control a unique `Flag`. Keep that identifier stable when you rename the label so existing profiles still work.
 
-```lua
-Section:AddToggle({ Text = "ESP", Flag = "esp.enabled" })
-Section:AddSlider({ Text = "FOV", Min = 30, Max = 120, Flag = "aim.fov" })
-```
-
-### Read and change flags from code
-
-```lua
-print(Window:GetFlag("aim.fov"))  -- current value
-Window:SetFlag("aim.fov", 100)     -- moves the slider and runs its callback
-```
-
-### Save and load
-
-```lua
-Window:SaveConfig("legit")        -- writes every flagged value
-Window:LoadConfig("legit")        -- applies them again
-print(Window:ListConfigs())       -- { "default", "legit", ... }
-
-Ketamine:CreateWindow({ AutoLoad = "legit" })  -- load on start
-```
-
-### Built-in Configs tab
-
-The profile status tracks the last loaded or saved profile, session-only or disk storage and unsaved edits. Save as new checks normalized filenames. Overwrite and Delete ask for confirmation. Direct API calls retain their previous behavior.
-
-Exports include optional `favorites`, `colors`, `shortcuts`, `palette`, `compact` and `widgets` fields alongside `flags`. Older flags-only profiles remain readable. Recent colors, notifications and undo history are session-only.
-
-One line adds a full manager with save, load, overwrite, delete, JSON import/export and copy to clipboard:
+The [quick start](#quick-start) already adds the **Configs** tab. In your own window, add it once after creating the controls.
 
 ```lua
 Window:BuildConfigTab(Window:AddTab("Configs", "folder"))
 ```
 
-**Where configs are stored:** in your executor's workspace, as `<ConfigFolder>/<name>.json`. If your executor has no file functions (`writefile`, `readfile`, `isfile`, `listfiles`), configs are kept in memory and are lost when you leave the game.
+Choose **Save as new**, enter a name and check the profile status for unsaved edits and storage location. Spaces become underscores, so `Review Test` and `Review_Test` share a filename. The manager asks before overwriting or deleting a profile. Calling `SaveConfig` directly can overwrite an existing file without prompting.
 
-For your own storage, `Window:ExportConfig()` returns a JSON string and `Window:ImportConfig(json)` applies one.
+### Save and restore from code
 
----
+Try this with the opacity slider from the quick start.
+
+```lua
+Window:SetFlag("ui.opacity", 80)
+local saved, name = Window:SaveConfig("evening")
+if saved then
+    Window:SetFlag("ui.opacity", 50)
+    local loaded, result = Window:LoadConfig(name)
+    if loaded then
+        print(Window:GetFlag("ui.opacity"))  -- 80
+    else
+        warn(result)
+    end
+end
+```
+
+Use `Window:ListConfigs()` to list profiles. To restore one on startup, add `AutoLoad = "evening"` to the original `CreateWindow` options.
+
+> [!IMPORTANT]
+> A successful save can be session-only. Disk storage uses `<ConfigFolder>/<name>.json` and needs `writefile`, `readfile`, `isfile` and `listfiles`. Deleting a file requires `delfile`. In-memory profiles disappear when the window is destroyed or rebuilt.
+
+For your own storage, save the JSON returned by `Window:ExportConfig()` and restore it with `Window:ImportConfig(json)`. Profiles can include favorites, saved colors, shortcuts, palette, compact spacing and widget positions. Older flags-only profiles still work. Importing clears undo and redo history.
 
 ## 3D ESP preview
 
@@ -626,11 +584,15 @@ Section:AddDropdown({ Text = "Box Style", Options = { "Corners", "Full" }, Defau
 	Callback = function(v) Preview:Set("BoxStyle", v) end })
 ```
 
-**Settings you can change with `Preview:Set(name, value)`:**
-* **On/off switches:** `Enabled`, `Box`, `BoxFill`, `Chams`, `Skeleton`, `HealthBar`, `ArmorBar`, `NameTag`, `Distance`, `Weapon`, `Tracer`, `HeadDot`
-* **Other values:** `BoxStyle` (`"Corners"` / `"Full"`), `Color`, `ChamsColor`, `Health`, `Armor`, `TargetName`, `WeaponName`, `DistMeters`
+Drag the preview to rotate the avatar. Use `Preview:Set(name, value)` for one setting or `Preview:SetState({ Box = false, Tracer = true })` for several.
 
-Change several at once with `Preview:SetState({ Box = false, Tracer = true })`. Drag the preview to rotate the avatar.
+| Setting group | Keys |
+| --- | --- |
+| Visibility | `Enabled`, `Box`, `BoxFill`, `Chams`, `Skeleton`, `HealthBar`, `ArmorBar`, `NameTag`, `Distance`, `Weapon`, `Tracer`, `HeadDot` |
+| Appearance | `BoxStyle` (Corners or Full), `Color`, `ChamsColor` |
+| Sample data | `Health`, `Armor`, `TargetName`, `WeaponName`, `DistMeters` |
+
+Set `Preview:Set("ChamsColor", Color3.fromRGB(70, 225, 235))` to keep highlights cyan when the interface accent changes. Set the value back to `nil` to follow the accent again unless you created the preview with `LockColor = true`. The same rule applies to `Color` independently.
 
 ### Drawing your own ESP on the preview
 
@@ -653,41 +615,29 @@ Your function runs every frame. If it errors, the library warns once in the cons
 
 ## Mobile and small screens
 
-* **Auto-scale** fits the window to the available space until you call `SetScale` or pass `AutoScale = false`. At an explicit scale, a wide window can extend offscreen. Drag the header horizontally to reach either side. On short screens the header stays at the top and the columns scroll independently.
-* **First-person menus** use a modal button and the real Roblox pointer. If the game hides the pointer, a non-interactive ring marks the click position. Hiding or destroying the menu or losing window focus releases the modal button and restores the prior mouse lock if the menu still controls it. The library leaves the camera and native icon visibility alone. Games that continuously recapture the mouse or handle clicks independently may need integration with their own menu system. Set `MenuCursor = false` if the host already manages the pointer.
-* **Toggle button:** on touch-only devices, a floating logo button appears at the left edge. Tap it to open or close the menu, or drag it anywhere. Force it on or off with `MobileButton = true` or `MobileButton = false`.
+### Fit the window
 
----
+Leave `AutoScale` enabled for small screens. The header stays in place while the two columns scroll independently. Use `Window:SetCompact(true)` to reduce spacing. Calling `Window:SetScale(0.9)` disables auto-fit, so a wide window may extend offscreen. Drag the header to reach either side.
+
+On touch-only devices, tap the floating logo to toggle the menu or drag it to move it. Set `MobileButton` to `true` or `false` to override automatic detection.
+
+### First-person cursor
+
+With `MenuCursor = true`, the open menu uses a modal button to free the Roblox pointer. A ring marks the click position if the game hides the icon. Hiding or destroying the menu or losing focus restores the previous lock if the menu still controls it. The camera stays unchanged.
+
+If your game manages its own pointer or continuously locks it again, set `MenuCursor = false` and use the game’s menu controls.
 
 ## Troubleshooting
 
-**The old UI still appears after an update.**
-To request a fresh copy of `source.lua`, include a timestamp in the URL.
-
-```lua
-local Ketamine = loadstring(game:HttpGet("https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua?v=" .. os.time()))()
-```
-
-Check what loaded with `print(Ketamine.Version)`. `example.lua` already does both and stops with a clear message if the library is too old.
-
-**`invalid argument #1 to 'pairs' (table expected, got string)` in `CreateWindow`.**
-You passed `Theme = "Name"` to a library older than v3.3. Use the current version of `source.lua` shown in Quick start.
-
-**Nothing appears and there's no error.**
-Make sure your script calls `Ketamine:CreateWindow(...)`, not only `loadstring`. Then wrap the setup to see any error:
-
-```lua
-local ok, err = xpcall(function()
-	local Window = Ketamine:CreateWindow({ Title = "Test" })
-	Window:AddTab("Main", "sliders"):AddSection("Test", "left"):AddToggle({ Text = "It works" })
-end, debug.traceback)
-print(ok and "window created" or err)
-```
-
-**The menu key does nothing.**
-Keys are ignored while a text box has focus. Click away from any text box, then press the key. Check the key shown at the bottom of the sidebar.
-
----
+| Symptom | What to check |
+| --- | --- |
+| Studio rejects the remote import | Use the [ModuleScript setup](#quick-start) in a client LocalScript. |
+| An older version appears | Check `print(Ketamine.Version)`. Update the ModuleScript or check which commit your URL requests. |
+| The window is missing | Call `CreateWindow` and add a tab. If you clicked close, run the setup again. |
+| The menu key does nothing | Click outside text fields and check the key shown at the bottom of the sidebar. |
+| Opacity has no visible effect | Enable Liquid Glass and pass a fraction such as `0.5` to the setter. Passing `50` clamps to fully opaque. |
+| A profile disappeared | Check whether the Configs tab reported session-only storage. Export JSON before rebuilding the window. |
+| The keybind list is empty | Enable `KeybindList` and give the binding a [mode](#keybind-modes). |
 
 ## API reference
 
@@ -697,7 +647,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | :--- | :--- |
 | `Ketamine:CreateWindow(options)` | Creates and returns the window ([options](#creating-the-window)) |
 | `Ketamine.Themes` | Table of named themes |
-| `Ketamine.Fonts` | Font presets; add your own by name |
+| `Ketamine.Fonts` | Named font presets and custom fonts |
 | `Ketamine.Version` | Version string, e.g. `"3.9.1"` |
 
 ### Window
@@ -707,6 +657,8 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `AddTab(name, icon)` | Adds a sidebar tab |
 | `SelectTab(nameOrIndex)` | Switches to a tab |
 | `Toggle(state?)` | Shows or hides the window |
+| `SetCompact(bool)` | Switch between regular and compact spacing |
+| `Undo()` / `Redo()` | Step through value edits |
 | `SetToggleKey(keyCode)` | Changes the show/hide key |
 | `Notify(options)` | Shows a notification, returns `{ Dismiss }` |
 | `SetSize(width, height)` / `GetSize()` | Resize the window from code |
@@ -738,7 +690,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `AddRangeSlider` | `Text`, `Min`, `Max`, `Default = {low, high}`, `Step`, `Suffix`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddButton` | `Text`, `Variant`, `Callback` | `SetText`, `Fire` |
 | `AddTextbox` | `Text`, `Placeholder`, `Default`, `Numeric`, `Flag`, `Callback` | `Get`, `Set` |
-| `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Searchable`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions`, `SetOpen`, `SetSearch` |
+| `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Searchable`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions`, `SetOpen`, `IsOpen`, `SetSearch` |
 | `AddSegmented` | `Text`, `Options`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddKeybind` | `Text`, `Default`, `Mode`, `Pressed`, `Flag`, `Callback` | `Get`, `Set`, `GetState`, `SetState` |
 | `AddColorWheel` / `AddColorPicker` | `Text`, `Default`, `Expanded`, `SyncAccent`, `Flag`, `Callback` | `Get`, `GetHex`, `Set` |
@@ -748,7 +700,7 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | `AddProgressBar` | `Text`, `Min`, `Max`, `Default`, `Suffix`, `Color` | `Get`, `Set`, `SetText` |
 | `AddESPPreview` | `Height`, `Color`, `ChamsColor`, `LockColor` | `Set`, `SetState`, `Refresh`, `RegisterLayer`, `UnregisterLayer`, `ReloadAvatar` |
 
-All widgets also accept `Tooltip`.
+See [shared control methods](#shared-control-methods) for visibility, disabled states and tooltips.
 
 `AddColor({ Default, Flag, Callback, Tooltip })` on a toggle or label adds a [color swatch](#color-swatches) and returns it (`Get`, `GetHex`, `Set`, `Open`, `Close`).
 
@@ -756,50 +708,30 @@ All widgets also accept `Tooltip`.
 
 ## Changelog
 
-**v3.9.1**
-* The examples now use the public [`source.lua`](./source.lua) directly.
-* **Attribution:** hidden built-in credit (`Ketamine.Credit`).
+### v3.9.1
 
-**v3.9.0**
-* **Animations:** button click ripple, toggle knob stretch, an accent pill that glides between sidebar tabs, a slider value bubble, dropdown items that cascade in.
-* **Keybind modes:** `Mode = "Toggle" | "Hold" | "Always"` with `Pressed(state)`, plus an on-screen keybind list (`KeybindList = true`).
-* **Searchable dropdowns** (automatic above 8 options) and a **resizable window** (`SetSize`, corner grip).
+- Both examples use the public [source.lua](./source.lua) directly.
+- Search, favorites, undo and redo make long settings pages easier to navigate.
+- Sliders accept typed values. Floating widgets can be moved and resized.
+- Liquid Glass extends to notifications and widgets. Preview colors can stay independent of the accent.
 
-**v3.8.0**
-* **Showcase:** `showcase.lua` plays a self-running tour for recording preview videos.
-* **Control from code:** `Section:SetCollapsed`, `Dropdown:SetOpen`, color swatch `:Open()` / `:Close()`.
+<details>
+<summary>Earlier releases · v3.1.0 to v3.9.0</summary>
 
-**v3.7.0**
-* **Logo:** drawn with anti-aliased `Path2D` lines (rings as closed shapes), so it stays clean at small sizes; the watermark shows the full ketamine formula again. Executors without `Path2D` fall back to the previous line drawing.
-* **ESP preview:** removed the status flags (VISIBLE / ARMOR / MOVING) and the "3D · DRAG" badge.
+| Version | Highlights |
+| --- | --- |
+| 3.9.0 | Keybind modes, searchable dropdowns, resizable windows and animated controls |
+| 3.8.0 | Showcase tour and programmatic control of sections, dropdowns and swatches |
+| 3.7.0 | Path2D logo with a fallback for older clients |
+| 3.6.0 | [Tabler icons](https://molto.pages.dev/icons/#tabler), tooltip icons and tighter control sizing |
+| 3.5.0 | Inline color swatches on toggles and labels |
+| 3.4.0 | Live font changes and Creator Store fonts |
+| 3.3.0 | Collapsible sections, dialogs, mobile controls, themes and profiles |
+| 3.2.0 | Chemical mark, splash animation and notifications |
+| 3.1.0 | Layout, slider precision, config filenames and preview scaling fixes |
 
-**v3.6.0**
-* **Icons:** all icons are now [Tabler](https://molto.pages.dev/icons/#tabler) icons; new names `settings`, `code`, `keyboard`, `typography`, `sparkles`.
-* **Tooltips:** shown from an info icon after the label instead of the whole row.
-* **Sizing:** buttons 30px tall, toggles 34×20 with matching 20px color swatches, key boxes centered, full-width notification countdown, logo lines at whole-pixel widths.
-
-**v3.5.0**
-* **Color swatches:** `Toggle:AddColor` / `Label:AddColor` put clickable color squares on a row. They open a compact picker (saturation/brightness, hue, hex, presets) that folds back on pick or outside click. Several per row, saved with `Flag`.
-
-**v3.4.0**
-* **Fonts:** `Font` and `MonoFont` options, live `SetFont` / `SetMonoFont`, built-in presets (including Roboto Mono and Inconsolata), and Creator Store fonts by asset ID through `Ketamine.Fonts`.
-
-**v3.3.0**
-* **New widgets:** Label, Paragraph, Divider, Progress Bar, Segmented control; collapsible sections; tooltips on everything.
-* **Window features:** dialogs, watermark, mobile toggle button, auto-scale for small screens.
-* **Customization:** themes (`Obsidian`, `Midnight`, `Graphite`, custom), `Accent` option, flag and config API, `AutoLoad`, `SelectTab`.
-* **Motion:** tab page transitions, button press feedback, dialog scale-in, section collapse.
-* **Visuals:** the logo is the exact ketamine skeletal formula; keybind boxes size to the key name.
-* **Fixes:** cursor glow centering; ESP box no longer cut off in narrow columns.
-
-**v3.2.0**
-* Skeletal-formula logo with a draw-in on the splash, Clinical Mint accent, rebuilt notifications.
-
-**v3.1.0**
-* Readability and layout pass, plus many bug fixes (config filenames, slider precision, keybind listening, multi-dropdowns, ESP at non-default UI scale).
-
----
+</details>
 
 ## License
 
-[MIT](./LICENSE). You're free to use and modify Ketamine UI. If you build on it or ship a rebranded version, keep the copyright notice and the library's built-in credit (`Ketamine.Credit`).
+Released under the [MIT License](./LICENSE). Include the copyright and license notices when distributing copies or substantial portions of the library.
