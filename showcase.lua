@@ -13,9 +13,8 @@
 local PACE = 1.0
 local LOOP = false
 
--- The loader opens a key window (or uses getgenv().KETAMINE_KEY if you set one)
-local LOADER_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/loader.lua"
-local Ketamine = loadstring(game:HttpGet(LOADER_URL .. "?v=" .. tostring(os.time())))()
+local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
+local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
 
 local function versionNumber(v)
 	local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)")
