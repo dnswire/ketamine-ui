@@ -16,13 +16,16 @@ local LOOP = false
 local SOURCE_URL = "https://raw.githubusercontent.com/dnswire/ketamine-ui/main/source.lua"
 local Ketamine = loadstring(game:HttpGet(SOURCE_URL .. "?v=" .. tostring(os.time())))()
 
+local REQUIRED_VERSION = "3.9.1"
 local function versionNumber(v)
 	local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)")
 	return (tonumber(a) or 0) * 1e6 + (tonumber(b) or 0) * 1e3 + (tonumber(c) or 0)
 end
-if versionNumber(Ketamine.Version) < versionNumber("3.9.0") then
-	error("[Showcase] needs Ketamine v3.9.0 or newer, but v" .. tostring(Ketamine.Version) .. " loaded. Re-run in a minute (GitHub cache).", 0)
+if versionNumber(Ketamine.Version) < versionNumber(REQUIRED_VERSION) then
+	error(string.format("[Showcase] Expected Ketamine v%s or newer, received v%s. Check the cached source.",
+		REQUIRED_VERSION, tostring(Ketamine.Version)), 0)
 end
+print("[Showcase] Loaded Ketamine v" .. Ketamine.Version)
 
 --============================================================================--
 --  Helpers
@@ -95,18 +98,19 @@ local Notes = General:AddSection("Notes", "right", { Collapsible = true })
 Notes:AddParagraph({ Title = "Collapsible sections", Content = "Click a section's header to fold it away." })
 
 -- Visuals
-local EspOpts = Visuals:AddSection("ESP", "left")
-local PreviewSec = Visuals:AddSection("Live preview", "right")
+local MINT = Color3.fromRGB(94, 234, 212)
+local EspOpts = Visuals:AddSection("ESP Elements", "left")
+local PreviewSec = Visuals:AddSection("Live ESP Preview", "right")
 local Preview = PreviewSec:AddESPPreview({
 	Height = 316,
-	Color = Color3.fromRGB(94, 234, 212),
-	ChamsColor = Color3.fromRGB(167, 139, 250),
+	Color = MINT,
+	ChamsColor = MINT,
 })
 local BoxToggle = EspOpts:AddToggle({ Text = "Bounding box", Default = true, Callback = function(v) Preview:Set("Box", v) end })
-local BoxColor = BoxToggle:AddColor({ Default = Color3.fromRGB(94, 234, 212), Callback = function(c) Preview:Set("Color", c) end })
+local BoxColor = BoxToggle:AddColor({ Default = MINT, Callback = function(c) Preview:Set("Color", c) end })
 local BoxStyle = EspOpts:AddDropdown({ Text = "Box style", Options = { "Corners", "Full" }, Default = "Corners", Callback = function(v) Preview:Set("BoxStyle", v) end })
 local Chams = EspOpts:AddToggle({ Text = "Chams", Default = false, Callback = function(v) Preview:Set("Chams", v) end })
-Chams:AddColor({ Default = Color3.fromRGB(167, 139, 250), Callback = function(c) Preview:Set("ChamsColor", c) end })
+Chams:AddColor({ Default = MINT, Callback = function(c) Preview:Set("ChamsColor", c) end })
 EspOpts:AddToggle({ Text = "Skeleton", Default = true, Callback = function(v) Preview:Set("Skeleton", v) end })
 EspOpts:AddToggle({ Text = "Health bar", Default = true, Callback = function(v) Preview:Set("HealthBar", v) end })
 local Tracer = EspOpts:AddToggle({ Text = "Tracer", Default = true, Callback = function(v) Preview:Set("Tracer", v) end })
@@ -122,19 +126,28 @@ local Download = Info:AddProgressBar({ Text = "Downloading assets", Default = 0 
 local Memory = Info:AddProgressBar({ Text = "Memory", Min = 0, Max = 4096, Default = 1800, Suffix = " MB", Color = Color3.fromRGB(251, 191, 36) })
 
 local More = Extras:AddSection("More", "right")
-More:AddParagraph({ Title = "Ketamine UI v" .. Ketamine.Version, Content = "Tabler icons, themes, fonts, dialogs, color swatches and a live 3D ESP preview." })
+More:AddParagraph({ Title = "Ketamine UI v" .. Ketamine.Version, Content = "Try Ctrl or Cmd + K to search, right-click a setting to pin it, or click a slider value to type." })
 local Speed = More:AddSegmented({ Text = "Speed", Options = { "Slow", "Normal", "Fast" }, Default = "Normal" })
 
 -- Appearance
-local Look = Appearance:AddSection("Look", "left")
-local Glass = Look:AddToggle({ Text = "Liquid glass", Default = false, Callback = function(v) Window:SetLiquidGlass(v) end })
+local Look = Appearance:AddSection("Glass & Interface", "left")
+local Glass = Look:AddToggle({
+	Text = "Liquid Glass", Default = Window.LiquidGlass, History = false,
+	Callback = function(on) Window:SetLiquidGlass(on) end,
+})
+local Opacity = Look:AddSlider({
+	Text = "Backdrop Opacity", Min = 50, Max = 100, Step = 2, Suffix = "%",
+	Default = 100, History = false,
+	EnabledWhen = function(w) return w.LiquidGlass end,
+	Callback = function(percent) Window:SetBackdropOpacity(percent / 100) end,
+})
 local FontPick = Look:AddDropdown({
 	Text = "Interface font",
 	Options = { "Builder Sans", "Gotham", "Ubuntu", "Nunito" },
 	Default = "Builder Sans",
 	Callback = function(name) Window:SetFont(name) end,
 })
-Appearance:AddSection("Accent", "right"):AddColorWheel({ Text = "Accent color", SyncAccent = true, Default = Window.Theme.Accent, Callback = function(c) Window:SetAccent(c) end })
+Appearance:AddSection("Accent & Palette", "right"):AddColorWheel({ Text = "Primary Accent", SyncAccent = true, Default = Window.Theme.Accent, Callback = function(c) Window:SetAccent(c) end })
 
 Window:BuildConfigTab(Configs)
 
@@ -142,13 +155,13 @@ Window:BuildConfigTab(Configs)
 --  The tour
 --============================================================================--
 
-local MINT = Color3.fromRGB(94, 234, 212)
 local ACCENTS = {
 	Color3.fromRGB(96, 165, 250),
 	Color3.fromRGB(167, 139, 250),
 	Color3.fromRGB(244, 114, 182),
 	Color3.fromRGB(251, 191, 36),
 	MINT,
+	Window.Theme.Accent, -- Return to the starting palette on every loop.
 }
 
 local function tour()
@@ -262,9 +275,18 @@ local function tour()
 		wait(0.35)
 	end
 
-	scene("Liquid glass")
-	Glass:Set(true); wait(2.0)
+	scene("Liquid Glass")
+	Glass:Set(true)
+	animate(100, 50, 1.2, function(v) Opacity:Set(v) end)
+	Window:Notify({ Title = "Liquid Glass", Message = "50% backdrop opacity", Type = "accent", Duration = 2 })
+	wait(2.2)
+	animate(50, 100, 1.2, function(v) Opacity:Set(v) end)
+	wait(0.6)
 	Glass:Set(false); wait(0.8)
+
+	scene("Compact spacing")
+	Window:SetCompact(true); wait(1.2)
+	Window:SetCompact(false); wait(0.6)
 
 	scene("Fonts")
 	for _, f in ipairs({ "Gotham", "Ubuntu", "Nunito", "Builder Sans" }) do
