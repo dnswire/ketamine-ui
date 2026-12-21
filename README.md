@@ -127,10 +127,10 @@ Every option is optional:
 | `Width`, `Height` | `780`, `540` | Window size in pixels |
 | `ToggleKey` | `Enum.KeyCode.K` | Key that hides and shows the window (ignored while typing in a text box) |
 | `Theme` | `"Obsidian"` | `"Obsidian"`, `"Midnight"`, `"Graphite"`, or a table of colors (see [Themes](#themes-and-appearance)) |
-| `Accent` | theme's accent | A `Color3` to override only the accent color |
+| `Accent` | indigo `#9197FF` in the default theme | A `Color3` to override only the accent color |
 | `Font` | `"Builder Sans"` | Interface font (see [Fonts](#fonts)) |
 | `MonoFont` | `"Roboto Mono"` | Code font for numbers, keybinds and the watermark |
-| `LiquidGlass` | `false` | Frosted, translucent surfaces |
+| `LiquidGlass` | `false` | Cool-tinted surfaces with a subtle rim |
 | `CursorGlow` | `true` | Soft light that follows the mouse over the window |
 | `CursorGlowColor` | accent | Glow color when not synced to the accent |
 | `CursorGlowSize` | `220` | Glow diameter in pixels (`80`–`420`) |
@@ -138,6 +138,7 @@ Every option is optional:
 | `CursorGlowSpeed` | `11` | How tightly the glow follows the mouse (`2`–`30`) |
 | `Watermark` | off | `true` or a text string: a top-right pill with title, FPS and time |
 | `AutoScale` | `true` | Shrinks the window to fit small screens |
+| `MenuCursor` | `true` | Release a locked mouse while the menu is visible. Draw a small high-contrast pointer when the native icon is hidden. |
 | `MobileButton` | automatic | Floating open/close button; on by default for touch-only devices |
 | `AutoLoad` | none | Name of a saved config to apply on start |
 | `ConfigFolder` | `"KetamineConfigs"` | Folder for saved configs |
@@ -167,7 +168,17 @@ local Extra = Combat:AddSection("Extra", "right", {
 * **Columns:** sections stack top to bottom in their column. Use `"left"` and `"right"` to balance the page.
 * **Switching tabs from code:** `Window:SelectTab("Visuals")` or `Window:SelectTab(2)`.
 * **Folding from code:** `Section:SetCollapsed(true)` / `Section:IsCollapsed()` (collapsible sections only).
-* **Search:** the top-bar search box filters widgets on every page by their text.
+* Click Search or press **Ctrl/⌘ K** while the menu is open. Search matches tab names, sections and controls. Use the arrow keys and Enter to jump to a result, or Escape to dismiss the list.
+* Open **•••** for Favorites, the last 30 notifications, Undo, Redo, live theme presets, compact spacing and widget editing.
+* Right-click a control to pin it. Editable values support reset. Toggle shortcuts work while the window is open. The color menu offers hex copying, 12 saved colors and 12 recent colors.
+* In Edit widgets mode, drag the watermark or keybind list to reposition it. Drag the lower right to resize. Move near a screen edge to snap. Press Escape or choose Finish editing widgets when done.
+* Ctrl/⌘ Z and Ctrl/⌘ Shift Z undo and redo value changes while no text field is focused. The history holds 60 edits per window and clears on import. Restoring a value runs its normal callback. History cannot reverse external effects of callbacks.
+
+### Shared control methods
+
+Use `:SetVisible(bool)`, `:SetDisabled(bool)`, `:SetTooltip(text)` and `:Destroy()` on controls. `:Reset()` restores the initial value on editable controls. Pass `History = false` to exclude a field from undo. Use `EnabledWhen = function(window) return window:GetFlag("feature.enabled") == true end` for dependent settings. Disabled inputs retain their values. Assign unique flags for stable Favorites across label changes.
+
+`Window:SetCompact(true)` reduces row gaps and card insets. `Window:Undo()` and `Window:Redo()` return false if no edit is available.
 
 ---
 
@@ -204,7 +215,19 @@ local Fov = Section:AddSlider({
 })
 ```
 
-Values snap to `Step`, and the label shows as many decimals as the step has. Returns `:Get()` → `number` and `:Set(number)`.
+Click the number to type a value without its suffix. Press Enter or click away to commit. Values clamp to the slider limits and snap to `Step`. Invalid input restores the previous value. The thumb and fill move together. Returns `:Get()` → `number` and `:Set(number)`.
+
+#### Range slider
+
+```lua
+local range = Section:AddRangeSlider({
+    Text = "Sample range", Min = 0, Max = 100, Step = 1,
+    Default = {25, 75}, Flag = "sample.range",
+})
+range:Set({30, 90})
+```
+
+Drag the nearest handle or click the readout and type two numbers separated by a comma. `:Get()` and the callback receive an ordered pair in a table. Both numbers clamp and snap independently.
 
 ### Button
 
@@ -331,6 +354,8 @@ local EspColor = Section:AddColorWheel({   -- AddColorPicker is the same
 ```
 
 Returns `:Get()` → `Color3`, `:GetHex()` → `"#RRGGBB"` and `:Set(color or hex)`.
+
+For the theme picker, use `SyncAccent = true` with a callback that calls `Window:SetAccent(color)`. Changes from the window update that picker's hex, RGB readout and preset selection without firing its callback again. Other pickers stay independent.
 
 ### Color swatches
 
@@ -477,7 +502,7 @@ Ketamine:CreateWindow({ Theme = "Rose" })
 * **Fonts:** `FontRegular`, `FontMedium`, `FontSemiBold`, `FontMono`
 * **Animation:** `AnimSpeed`
 
-Themes apply when the window is created. To change a theme, close the window and create it again.
+The quick menu switches surface colors and accent presets live. Indigo, Obsidian, Arctic, Rose, Midnight and Graphite are available. The Obsidian quick preset uses a platinum accent. Creating a window without an explicit accent keeps the indigo default. Custom theme tables still apply at construction.
 
 ### Fonts
 
@@ -520,9 +545,9 @@ local Window = Ketamine:CreateWindow({ MonoFont = "JetBrains Mono" })
 | Call | Effect |
 | :--- | :--- |
 | `Window:SetAccent(color3)` | Recolors every accent element live |
-| `Window:SetLiquidGlass(bool)` | Frosted glass on or off |
-| `Window:SetScale(number)` | UI size, `0.5`–`1.3` (turns off auto-scale) |
-| `Window:SetBackdropOpacity(number)` | Window opacity, `0.4`–`1` |
+| `Window:SetLiquidGlass(bool)` | Switch between tinted glass and opaque obsidian |
+| `Window:SetScale(number)` | Set an explicit scale from `0.5` to `1.3` and turn off auto-fit |
+| `Window:SetBackdropOpacity(number)` | Glass opacity setting, clamped to `0.4`–`1` |
 | `Window.SmoothMotion = bool` | Turn animations off for instant changes |
 | `Window:SetCursorGlow(bool)` | Cursor glow on or off |
 | `Window:SetCursorGlowSyncAccent(bool)` | Glow follows the accent color, or uses its own |
@@ -533,6 +558,16 @@ local Window = Ketamine:CreateWindow({ MonoFont = "JetBrains Mono" })
 | `Window:SetWatermark(text or true/false)` | Show, rename or hide the watermark |
 | `Window:SetFont(font)` | Interface font, live |
 | `Window:SetMonoFont(font)` | Code font, live |
+
+#### Liquid Glass
+
+Notifications, the watermark, keybind list, dialogs, tooltips and the floating color picker share the glass setting. They fade independently of the main menu. Scrollbars brighten while scrolling and dim at rest.
+
+The ScreenGui simulates dark glass with a cool gradient, a soft shadow and a thin directional rim. The rim and top highlight respond to pointer movement when motion is enabled. There is no scene sampling, optical refraction or global blur.
+
+The opacity control adjusts a dark base. With the default theme, shell transparency is `0.25 × (1 − setting) / 0.60` for settings clamped to 0.40–1.00. At 50%, 76% and 100% the shell is about 79%, 90% and 100% opaque respectively. The header shares the shell and the sidebar stays opaque. At 50%, cards are about 93% opaque over the shell, so about 1.4% of the scene reaches their backgrounds. Fields, switches, buttons and tracks use the same setting with lighter shading and smaller changes in transparency. Solid mode keeps the saved setting for the next time glass is enabled.
+
+The example still stores `ui.opacity` as a percentage from 50 to 100 and divides it by 100 when calling the setter. Existing profiles need no conversion. Reduced motion disables decorative movement, including cursor glow and automatic preview rotation, while retaining the user's animation preference.
 
 ---
 
@@ -563,6 +598,10 @@ Ketamine:CreateWindow({ AutoLoad = "legit" })  -- load on start
 ```
 
 ### Built-in Configs tab
+
+The profile status tracks the last loaded or saved profile, session-only or disk storage and unsaved edits. Save as new checks normalized filenames. Overwrite and Delete ask for confirmation. Direct API calls retain their previous behavior.
+
+Exports include optional `favorites`, `colors`, `shortcuts`, `palette`, `compact` and `widgets` fields alongside `flags`. Older flags-only profiles remain readable. Recent colors, notifications and undo history are session-only.
 
 One line adds a full manager with save, load, overwrite, delete, JSON import/export and copy to clipboard:
 
@@ -615,7 +654,8 @@ Your function runs every frame. If it errors, the library warns once in the cons
 
 ## Mobile and small screens
 
-* **Auto-scale:** on small screens the window shrinks to fit, unless you call `SetScale` yourself. To turn this off, pass `AutoScale = false`.
+* **Auto-scale** fits the window to the available space until you call `SetScale` or pass `AutoScale = false`. At an explicit scale, a wide window can extend offscreen. Drag the header horizontally to reach either side. On short screens the header stays at the top and the columns scroll independently.
+* **First-person menus** use a modal button and the real Roblox pointer. If the game hides the pointer, a non-interactive ring marks the click position. Hiding or destroying the menu or losing window focus releases the modal button and restores the prior mouse lock if the menu still controls it. The library leaves the camera and native icon visibility alone. Games that continuously recapture the mouse or handle clicks independently may need integration with their own menu system. Set `MenuCursor = false` if the host already manages the pointer.
 * **Toggle button:** on touch-only devices, a floating logo button appears at the left edge. Tap it to open or close the menu, or drag it anywhere. Force it on or off with `MobileButton = true` or `MobileButton = false`.
 
 ---
@@ -715,12 +755,13 @@ Keys are ignored while a text box has focus. Click away from any text box, then 
 | :--- | :--- | :--- |
 | `AddToggle` / `AddCheckbox` | `Text`, `Description`, `Default`, `Flag`, `Callback` | `Get`, `Set`, `AddColor` |
 | `AddSlider` | `Text`, `Min`, `Max`, `Default`, `Step`, `Suffix`, `Flag`, `Callback` | `Get`, `Set` |
+| `AddRangeSlider` | `Text`, `Min`, `Max`, `Default = {low, high}`, `Step`, `Suffix`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddButton` | `Text`, `Variant`, `Callback` | `SetText`, `Fire` |
 | `AddTextbox` | `Text`, `Placeholder`, `Default`, `Numeric`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddDropdown` | `Text`, `Options`, `Default`, `Multi`, `Searchable`, `Flag`, `Callback` | `Get`, `Set`, `SetOptions`, `SetOpen`, `SetSearch` |
 | `AddSegmented` | `Text`, `Options`, `Default`, `Flag`, `Callback` | `Get`, `Set` |
 | `AddKeybind` | `Text`, `Default`, `Mode`, `Pressed`, `Flag`, `Callback` | `Get`, `Set`, `GetState`, `SetState` |
-| `AddColorWheel` / `AddColorPicker` | `Text`, `Default`, `Expanded`, `Flag`, `Callback` | `Get`, `GetHex`, `Set` |
+| `AddColorWheel` / `AddColorPicker` | `Text`, `Default`, `Expanded`, `SyncAccent`, `Flag`, `Callback` | `Get`, `GetHex`, `Set` |
 | `AddLabel` | `Text`, `Color`, `RichText` | `Get`, `Set`, `AddColor` |
 | `AddParagraph` | `Title`, `Content` | `Get`, `Set(title, content)` |
 | `AddDivider` | caption text | — |
